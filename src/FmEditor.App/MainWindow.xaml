@@ -1,0 +1,262 @@
+<Window x:Class="FmEditor.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:FmEditor.App.ViewModels"
+        Title="FM27 Live Editor" Width="1480" Height="900" MinWidth="1100" MinHeight="640"
+        Background="{StaticResource Bg}">
+
+    <Window.DataContext>
+        <vm:MainViewModel/>
+    </Window.DataContext>
+
+    <Window.Resources>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="0,0,0,3"/>
+        </Style>
+        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Background="{StaticResource Bg}">
+        <!-- Top bar -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource Panel}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,0,1" Padding="12,10">
+            <DockPanel>
+                <Button DockPanel.Dock="Left" Content="Attach to FM27" Style="{StaticResource AccentButton}" Command="{Binding AttachCommand}"/>
+                <TextBlock DockPanel.Dock="Left" Text="FM27 Live Editor" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="12,0"/>
+                <TextBlock Text="{Binding Status}" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"/>
+            </DockPanel>
+        </Border>
+
+        <Grid Margin="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="620"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ============ Player list ============ -->
+            <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6">
+                <DockPanel>
+                    <!-- Filters -->
+                    <Grid DockPanel.Dock="Top" Margin="10,10,10,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="110"/>
+                            <ColumnDefinition Width="60"/>
+                            <ColumnDefinition Width="60"/>
+                            <ColumnDefinition Width="60"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Style="{StaticResource Label}" Text="Search name, club or nation"/>
+                            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,6,0">
+                            <TextBlock Style="{StaticResource Label}" Text="Position (15+)"/>
+                            <ComboBox ItemsSource="{Binding PositionOptions}" SelectedItem="{Binding Position}" Height="28"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Margin="0,0,6,0">
+                            <TextBlock Style="{StaticResource Label}" Text="Max age"/>
+                            <TextBox Text="{Binding MaxAge, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Margin="0,0,6,0">
+                            <TextBlock Style="{StaticResource Label}" Text="Min CA"/>
+                            <TextBox Text="{Binding MinCa, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Style="{StaticResource Label}" Text="Min PA"/>
+                            <TextBox Text="{Binding MinPa, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        </StackPanel>
+                    </Grid>
+                    <WrapPanel DockPanel.Dock="Top" Margin="10,4,10,6">
+                        <Button Style="{StaticResource SmallButton}" Content="Wonderkids (≤19, PA 150+)" Command="{Binding WonderkidsCommand}"/>
+                        <Button Style="{StaticResource SmallButton}" Content="Clear filters" Command="{Binding ClearFiltersCommand}"/>
+                        <Button Style="{StaticResource SmallButton}" Content="Export CSV" Command="{Binding ExportCsvCommand}"
+                                ToolTip="Export the players in this list, with all attributes, to a spreadsheet"/>
+                    </WrapPanel>
+
+                    <TextBlock DockPanel.Dock="Bottom" Margin="10,4,10,8" Foreground="{StaticResource Muted}" FontSize="11"
+                               Text="{Binding Players.Count, StringFormat={}{0:N0} players · click a column header to sort}"/>
+
+                    <DataGrid ItemsSource="{Binding Players}" SelectedItem="{Binding SelectedPlayer}"
+                              AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
+                              SelectionMode="Single" GridLinesVisibility="None" BorderThickness="0"
+                              Background="Transparent" RowBackground="{StaticResource Panel}"
+                              AlternatingRowBackground="{StaticResource PanelAlt}" Foreground="{StaticResource Text}"
+                              EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                        <DataGrid.ColumnHeaderStyle>
+                            <Style TargetType="DataGridColumnHeader">
+                                <Setter Property="Background" Value="{StaticResource Panel}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                                <Setter Property="Padding" Value="8,4"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                            </Style>
+                        </DataGrid.ColumnHeaderStyle>
+                        <DataGrid.CellStyle>
+                            <Style TargetType="DataGridCell">
+                                <Setter Property="BorderThickness" Value="0"/>
+                                <Setter Property="Padding" Value="8,4"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="{StaticResource Accent}"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.CellStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
+                            <DataGridTextColumn Header="Age" Binding="{Binding Age}" Width="42"/>
+                            <DataGridTextColumn Header="Club" Binding="{Binding Club}" Width="1.6*"/>
+                            <DataGridTextColumn Header="Pos" Binding="{Binding Positions}" Width="*"/>
+                            <DataGridTextColumn Header="CA" Binding="{Binding CA}" Width="42"/>
+                            <DataGridTextColumn Header="PA" Binding="{Binding PA}" Width="42"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+
+            <!-- ============ Editor ============ -->
+            <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6">
+                <Grid>
+                    <TextBlock Text="Select a player to edit." Foreground="{StaticResource Muted}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Editor}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <DockPanel DataContext="{Binding Editor}" Margin="16">
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Style.Triggers>
+                                    <Trigger Property="DataContext" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+
+                        <!-- Header -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                <Button Content="Refresh" Command="{Binding RefreshCommand}" ToolTip="Re-read every value from the game"/>
+                                <Button Content="Revert changes" Command="{Binding RevertCommand}"
+                                        ToolTip="Put back the exact values this player had when you first opened them"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="{Binding FullName}" FontSize="24" FontWeight="SemiBold"/>
+                                <TextBlock Text="{Binding Details}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- Ability & reputation -->
+                        <Border DockPanel.Dock="Top" Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                            <ItemsControl ItemsSource="{Binding Numbers}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="4,4" ToolTip="{Binding Note}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="140"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="60"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
+                                            <Slider Grid.Column="1" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Value, Delay=150}"
+                                                    IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" Margin="8,0"/>
+                                            <TextBox Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
+                                                     HorizontalContentAlignment="Center" FontWeight="SemiBold"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <!-- Quick actions -->
+                        <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button Style="{StaticResource SmallButton}" Content="Attributes +1" Command="{Binding AttributesUpCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="Attributes −1" Command="{Binding AttributesDownCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="PA 200" Command="{Binding MaxPotentialCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="CA = PA" Command="{Binding MatchCaToPaCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="Ideal hidden attributes" Command="{Binding PerfectHiddenCommand}"/>
+                        </WrapPanel>
+
+                        <TextBlock DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                   Text="Changes are written to the game immediately. Reopen the player's screen in FM to see them. Displayed attribute values can differ by ±1 in game. Test on a copy of your save."/>
+
+                        <TabControl ItemsSource="{Binding Categories}" Background="Transparent" BorderBrush="{StaticResource Border}">
+                            <TabControl.ItemContainerStyle>
+                                <Style TargetType="TabItem">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="TabItem">
+                                                <Border x:Name="B" Padding="14,8" Margin="0,0,2,0" CornerRadius="4,4,0,0" Background="Transparent">
+                                                    <ContentPresenter ContentSource="Header"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="B" Property="Background" Value="{StaticResource PanelAlt}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </TabControl.ItemContainerStyle>
+                            <TabControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Title}"/>
+                                </DataTemplate>
+                            </TabControl.ItemTemplate>
+                            <TabControl.ContentTemplate>
+                                <DataTemplate>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                                        <ItemsControl ItemsSource="{Binding Fields}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="2" VerticalAlignment="Top"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="4,5" ToolTip="{Binding Raw, StringFormat=Stored value in memory: {0}}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="150"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="44"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
+                                                        <Slider Grid.Column="1" Minimum="1" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                                Value="{Binding Value}" VerticalAlignment="Center" Margin="8,0"/>
+                                                        <TextBox Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
+                                                                 HorizontalContentAlignment="Center" FontWeight="SemiBold"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </DataTemplate>
+                            </TabControl.ContentTemplate>
+                        </TabControl>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

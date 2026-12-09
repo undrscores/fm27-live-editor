@@ -34,10 +34,10 @@ public sealed class GameSession : IDisposable
                 ?? throw new InvalidOperationException($"{layout.Module} is not loaded yet. Load a save first.");
 
             var rtti = RttiLocator.Load(handle, module);
-            var playerVtable = rtti.FindVtable(layout.Player.ClassName)
+            var playerVtable = rtti.FindVtable(layout.Player.ClassName!)
                 ?? throw new InvalidOperationException($"Could not find {layout.Player.ClassName}. Unsupported game version?");
-            var playingVtable = rtti.FindVtable(layout.PlayingDataClass)
-                ?? throw new InvalidOperationException($"Could not find {layout.PlayingDataClass}. Unsupported game version?");
+            var playingVtable = rtti.FindVtable(layout.PlayingData.ClassName!)
+                ?? throw new InvalidOperationException($"Could not find {layout.PlayingData.ClassName}. Unsupported game version?");
 
             return new GameSession(handle, layout, module, playerVtable, playingVtable);
         }
@@ -57,7 +57,7 @@ public sealed class GameSession : IDisposable
         var regions = Process.GetWritableRegions().Where(r => r.Type == RegionType.Private).ToList();
         long target = PlayerVtable;
         long playingTarget = PlayingDataVtable;
-        int playingOffset = Layout.Player.PlayingData;
+        int playingOffset = Layout.Player["playingData"];
         var found = new List<nint>();
         const int chunk = 4 * 1024 * 1024;
 

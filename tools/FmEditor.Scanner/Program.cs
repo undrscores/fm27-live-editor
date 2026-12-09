@@ -23,6 +23,8 @@ var options = ParseOptions(args.Skip(1).ToArray(), out var positional);
 
 if (args[0] == "players")
     return PlayersCommand(options);
+if (args[0] == "analyze")
+    return AnalyzeCommand(options);
 var process = GameLocator.Find(options.GetValueOrDefault("pid"));
 if (process is null)
 {
@@ -50,6 +52,7 @@ using (game)
         "poke" when positional.Count >= 2 => Poke(game, ParseAddress(positional[0]), byte.Parse(positional[1])),
         "rtti" when positional.Count >= 1 => RttiCommand(game, ParseAddress(positional[0])),
         "find" when positional.Count >= 1 => FindText(game, string.Join(" ", positional)),
+        "strings" when positional.Count >= 1 => ObjectStrings(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x200),
         "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0"))),
         _ => PrintUsage(),
     };
@@ -211,6 +214,105 @@ static int PlayersCommand(Dictionary<string, string> options)
     return 0;
 }
 
+/// <summary>
+/// Statistical field discovery across ALL players: for every 1/2/4-byte field in ACTUAL_PLAYER, report how
+/// strongly it correlates with the player's average outfield attribute (CA should be top), how it relates
+/// to another field (--pair 0xOFF: share of players where this field >= that one, for PA), and its value range.
+/// </summary>
+static int AnalyzeCommand(Dictionary<string, string> options)
+{
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    var players = session.FindPlayers();
+    int size = layout.Player.Size;
+
+    // Snapshot every object once.
+    var blobs = new List<byte[]>(players.Count);
+    foreach (var p in players)
+    {
+        var b = new byte[size];
+        if (session.Process.TryReadBytes(p.Address, b)) blobs.Add(b);
+    }
+
+    int attrBase = layout.Player["playingData"] + layout.PlayingData["attributes"];
+    var outfield = layout.Attributes.Fields
+        .Where(kv => !layout.GoalkeepingAttributes.Contains(kv.Key) && !layout.HiddenAttributes.Contains(kv.Key)
+                     && kv.Key is not ("LeftFoot" or "RightFoot"))
+        .Select(kv => attrBase + kv.Value).ToArray();
+    int gkPos = layout.Player["playingData"] + layout.PlayingData["positions"] + layout.Positions.Fields["GK"];
+
+    // Outfield players only (GK familiarity < 15), so CA tracks outfield attributes.
+    var sample = blobs.Where(b => b[gkPos] < 15).ToList();
+    var mean = sample.Select(b => outfield.Average(o => (double)b[o])).ToArray();
+    Console.WriteLine($"{blobs.Count:N0} players read, {sample.Count:N0} outfield used.\n");
+
+    int width = int.Parse(options.GetValueOrDefault("width", "2"));
+    long Value(byte[] b, int off) => width switch
+    {
+        1 => b[off],
+        2 => BitConverter.ToInt16(b, off),
+        _ => BitConverter.ToInt32(b, off),
+    };
+
+    var results = new List<(int Offset, double R, long Min, long Max, double Distinct)>();
+    for (int off = 0; off + width <= size; off += width == 1 ? 1 : 2)
+    {
+        var xs = sample.Select(b => (double)Value(b, off)).ToArray();
+        double r = Pearson(xs, mean);
+        if (double.IsNaN(r)) continue;
+        results.Add((off, r, (long)xs.Min(), (long)xs.Max(), xs.Distinct().Count()));
+    }
+
+    Console.WriteLine($"Top fields by correlation with average attribute (width {width}):");
+    foreach (var x in results.OrderByDescending(x => Math.Abs(x.R)).Take(int.Parse(options.GetValueOrDefault("top", "15"))))
+        Console.WriteLine($"  +0x{x.Offset:X3}  r={x.R,6:F3}  range {x.Min}..{x.Max}  distinct {x.Distinct}");
+
+    if (options.TryGetValue("pair", out var pairText))
+    {
+        int a = (int)ParseAddress(pairText);
+        Console.WriteLine($"\nFields that are >= +0x{a:X} for most players (PA candidates):");
+        var pairs = new List<(int Offset, double Share, double R)>();
+        for (int off = 0; off + width <= size; off += 2)
+        {
+            if (off == a) continue;
+            int ge = 0, positive = 0;
+            foreach (var b in sample)
+            {
+                long v = Value(b, off), ca = Value(b, a);
+                if (v is >= 1 and <= 200) { positive++; if (v >= ca) ge++; }
+            }
+            if (positive < sample.Count * 0.9) continue;
+            var xs = sample.Select(b => (double)Value(b, off)).ToArray();
+            var ys = sample.Select(b => (double)Value(b, a)).ToArray();
+            pairs.Add((off, ge / (double)positive, Pearson(xs, ys)));
+        }
+        foreach (var x in pairs.OrderByDescending(x => x.Share).ThenByDescending(x => x.R).Take(8))
+            Console.WriteLine($"  +0x{x.Offset:X3}  >= in {x.Share:P1}  r={x.R:F3}");
+    }
+
+    if (options.TryGetValue("show", out var showText))
+    {
+        int off = (int)ParseAddress(showText);
+        foreach (var name in (options.GetValueOrDefault("names", "Angelica Rosa")).Split(','))
+        {
+            var p = players.FirstOrDefault(x => x.FullName.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (p is not null) Console.WriteLine($"  {p.FullName}: +0x{off:X} = {session.Process.Read<short>(p.Address + off)}");
+        }
+    }
+    return 0;
+
+    static double Pearson(double[] x, double[] y)
+    {
+        double mx = x.Average(), my = y.Average(), sxy = 0, sxx = 0, syy = 0;
+        for (int i = 0; i < x.Length; i++)
+        {
+            double dx = x[i] - mx, dy = y[i] - my;
+            sxy += dx * dy; sxx += dx * dx; syy += dy * dy;
+        }
+        return sxy / Math.Sqrt(sxx * syy);
+    }
+}
+
 /// <summary>Finds a text in memory, as UTF-8 and as UTF-16 (Windows "wide" strings).</summary>
 static int FindText(ProcessHandle game, string text)
 {
@@ -256,6 +358,46 @@ static int FindText(ProcessHandle game, string text)
         Console.WriteLine($"  0x{address:X12}  {kind}  {printable}");
     }
     return 0;
+}
+
+/// <summary>
+/// For each 8-byte field of an object: if it points (directly, or via one more pointer) at an FM
+/// length-prefixed string { int32 length; utf8 }, print it. Also names the class of pointed-to objects.
+/// </summary>
+static int ObjectStrings(ProcessHandle game, nint address, int length)
+{
+    var ownClass = Rtti.GetClassName(game, address);
+    Console.WriteLine($"Object at 0x{address:X}: {(ownClass is null ? "(no RTTI)" : Rtti.Demangle(ownClass))}");
+    for (int off = 0; off < length; off += 8)
+    {
+        if (!TryPtr(address + off, out nint p)) continue;
+        string? text = TryString(p);
+        string via = "";
+        if (text is null && TryPtr(p, out nint p2)) { text = TryString(p2); via = " (via *ptr)"; }
+        var cls = Rtti.GetClassName(game, p);
+        if (text is null && cls is null) continue;
+        Console.WriteLine($"  +0x{off:X3} -> 0x{p:X}  {(cls is null ? "" : Rtti.Demangle(cls) + "  ")}{(text is null ? "" : $"\"{text}\"{via}")}");
+    }
+    return 0;
+
+    bool TryPtr(nint at, out nint value)
+    {
+        value = 0;
+        var b = new byte[8];
+        if (!game.TryReadBytes(at, b)) return false;
+        value = (nint)BitConverter.ToInt64(b);
+        return value > 0x10000 && value < 0x7FFF_FFFF_FFFF;
+    }
+
+    string? TryString(nint at)
+    {
+        var b = new byte[132];
+        if (!game.TryReadBytes(at, b)) return null;
+        int len = BitConverter.ToInt32(b, 0);
+        if (len is < 2 or > 120) return null;
+        var s = System.Text.Encoding.UTF8.GetString(b, 4, len);
+        return s.All(c => !char.IsControl(c) && c != '�') ? s : null;
+    }
 }
 
 static int RttiCommand(ProcessHandle game, nint address)

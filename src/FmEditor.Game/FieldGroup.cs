@@ -40,6 +40,19 @@ public sealed class FieldGroup
         return (byte)(display * Math.Max(1, Layout.Scale));
     }
 
+    /// <summary>Number of bytes the group spans (highest field offset + 1).</summary>
+    public int Size => Layout.Fields.Values.Max() + 1;
+
+    /// <summary>Copies the whole block, e.g. to restore it later with <see cref="WriteAll"/>.</summary>
+    public byte[] ReadAll() => _memory.ReadBytes(_address, Size);
+
+    public void WriteAll(byte[] bytes)
+    {
+        if (bytes.Length != Size) throw new ArgumentException($"Expected {Size} bytes, got {bytes.Length}.", nameof(bytes));
+        if (!_memory.TryWriteBytes(_address, bytes))
+            throw new MemoryAccessException($"Write of {Size} bytes at 0x{_address:X} failed.");
+    }
+
     public nint AddressOf(string name) =>
         Layout.Fields.TryGetValue(name, out int offset)
             ? _address + offset

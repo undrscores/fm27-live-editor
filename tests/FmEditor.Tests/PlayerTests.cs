@@ -32,15 +32,15 @@ public class PlayerTests
         var mem = new FakeMemory();
         var obj = mem.Map((nint)PlayerAt, 0x3C8);
 
-        PositionsAndAttributes.CopyTo(obj, layout.Player.PlayingData + layout.PositionsOffset);
-        BitConverter.GetBytes(123430).CopyTo(obj, layout.Player.PersonId);
-        Convert.FromHexString("4E01DA07").CopyTo(obj, layout.Player.DateOfBirth);              // 30/11/2010
-        Convert.FromHexString("0B0F02020A0B090E").CopyTo(obj, layout.Player.Personality);
+        PositionsAndAttributes.CopyTo(obj, layout.Player["playingData"] + layout.PlayingData["positions"]);
+        BitConverter.GetBytes(123430).CopyTo(obj, layout.Player["personId"]);
+        Convert.FromHexString("4E01DA07").CopyTo(obj, layout.Player["dateOfBirth"]);              // 30/11/2010
+        Convert.FromHexString("0B0F02020A0B090E").CopyTo(obj, layout.Player["personality"]);
 
         mem.Map((nint)FirstNameEntry, 8);
         mem.Map((nint)LastNameEntry, 8);
-        mem.WritePointer((nint)(PlayerAt + layout.Player.FirstName), (nint)FirstNameEntry);
-        mem.WritePointer((nint)(PlayerAt + layout.Player.LastName), (nint)LastNameEntry);
+        mem.WritePointer((nint)(PlayerAt + layout.Player["firstName"]), (nint)FirstNameEntry);
+        mem.WritePointer((nint)(PlayerAt + layout.Player["lastName"]), (nint)LastNameEntry);
         mem.WritePointer((nint)FirstNameEntry, (nint)FirstNameText);
         mem.WritePointer((nint)LastNameEntry, (nint)LastNameText);
         mem.WriteLengthPrefixed((nint)FirstNameText, "Angelica");
@@ -94,10 +94,25 @@ public class PlayerTests
     }
 
     [Fact]
+    public void Snapshot_and_restore_puts_back_the_exact_original_bytes()
+    {
+        var (_, p) = Build();
+        var original = p.Attributes.ReadAll();
+
+        p.Attributes.Set("Finishing", 20);
+        p.Attributes.Set("Pace", 1);
+        p.Attributes.WriteAll(original);
+
+        Assert.Equal(54, original.Length);
+        Assert.Equal(original, p.Attributes.ReadAll());
+        Assert.Equal(60, p.Attributes.GetRaw("Finishing"));
+    }
+
+    [Fact]
     public void Missing_name_pointer_gives_empty_name_instead_of_crashing()
     {
         var (mem, p) = Build();
-        mem.WritePointer((nint)(PlayerAt + Layout.Player.FirstName), 0);
+        mem.WritePointer((nint)(PlayerAt + Layout.Player["firstName"]), 0);
         Assert.Equal("Rosa", p.FullName);
     }
 

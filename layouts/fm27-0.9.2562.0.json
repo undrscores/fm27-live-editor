@@ -8,7 +8,10 @@
     "Players: every player is a db::ACTUAL_PLAYER (968 bytes). They're stored in big contiguous arrays.",
     "Found via Angelica Rosa (PEC Zwolle). Attributes, positions, names and birth date are confirmed.",
     "Attribute display ≈ raw/5 (observed: 75->15, 80->16, 100->19; most others within ±1).",
-    "Personality order is a guess based on older FM versions and still needs a live-edit test."
+    "Personality order is a guess based on older FM versions and still needs a live-edit test.",
+    "CA/PA found statistically: CA correlates r=0.94 with average attribute, PA >= CA for 100% of 50,760 players.",
+    "Reputations (0-10000): world is the lowest of the three for most players; current/home order is unverified.",
+    "Strings: FM text is { int32 length; utf8 bytes }. Person names go via a name-table entry (entry[0] -> text)."
   ],
 
   "player": {
@@ -17,6 +20,11 @@
     "fields": {
       "team": "0x130",
       "playingData": "0x148",
+      "currentReputation": "0x25E",
+      "homeReputation": "0x260",
+      "worldReputation": "0x262",
+      "currentAbility": "0x264",
+      "potentialAbility": "0x266",
       "personId": "0x290",
       "firstName": "0x2D8",
       "lastName": "0x2E0",
@@ -28,11 +36,20 @@
     }
   },
 
-  "nameEntry": {
-    "notes": "firstName/lastName point to a name-table entry whose first field points to { int32 length; utf8 bytes }.",
-    "stringPointer": "0x0",
-    "lengthPrefix": "0x0",
-    "text": "0x4"
+  "team": {
+    "class": ".?AVTEAM@db@@",
+    "fields": { "club": "0x30", "competition": "0x50", "stadium": "0x78" }
+  },
+
+  "club": {
+    "class": ".?AVCLUB@db@@",
+    "size": "0x2E0",
+    "fields": { "name": "0xC0", "shortName": "0xC8", "nation": "0xD8", "city": "0xF8", "finance": "0x150" }
+  },
+
+  "nation": {
+    "class": ".?AVNATION@db@@",
+    "fields": { "name": "0x18", "code": "0x28", "nationality": "0x30" }
   },
 
   "date": {
@@ -50,8 +67,7 @@
 
   "playingData": {
     "class": ".?AVPLAYING_DATA@db@@",
-    "positionsOffset": "0x8",
-    "attributesOffset": "0x17"
+    "fields": { "positions": "0x8", "attributes": "0x17" }
   },
 
   "positions": {

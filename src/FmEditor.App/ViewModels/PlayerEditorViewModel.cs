@@ -1,0 +1,160 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FmEditor.Game;
+
+namespace FmEditor.App.ViewModels;
+
+/// <summary>The right-hand editor for one player.</summary>
+public sealed partial class PlayerEditorViewModel : ObservableObject
+{
+    // How the attributes are grouped on screen. Names must match layouts/*.json.
+    public static readonly (string Title, string[] Names)[] AttributeTabs =
+    [
+        ("Technical", ["Corners", "Crossing", "Dribbling", "Finishing", "FirstTouch", "FreeKickTaking", "Heading",
+                       "LongShots", "LongThrows", "Marking", "Passing", "PenaltyTaking", "Tackling", "Technique"]),
+        ("Mental", ["Aggression", "Anticipation", "Bravery", "Composure", "Concentration", "Decisions", "Determination",
+                    "Flair", "Leadership", "OffTheBall", "Positioning", "Teamwork", "Vision", "WorkRate"]),
+        ("Physical", ["Acceleration", "Agility", "Balance", "JumpingReach", "NaturalFitness", "Pace", "Stamina",
+                      "Strength", "LeftFoot", "RightFoot"]),
+        ("Goalkeeping", ["AerialReach", "CommandOfArea", "Communication", "Eccentricity", "Handling", "Kicking",
+                         "OneOnOnes", "Punching", "Reflexes", "RushingOut", "Throwing"]),
+        ("Hidden", ["Consistency", "Dirtiness", "ImportantMatches", "InjuryProneness", "Versatility"]),
+    ];
+
+    private static readonly string[] VisibleAttributeTabs = ["Technical", "Mental", "Physical"];
+
+    private readonly Player _player;
+    private readonly OriginalValues _originals;
+    private readonly Action<string> _status;
+
+    public string FullName { get; }
+    public string Details { get; }
+    public IReadOnlyList<NumberFieldViewModel> Numbers { get; }
+    public IReadOnlyList<FieldCategoryViewModel> Categories { get; }
+
+    public PlayerEditorViewModel(PlayerSummary summary, OriginalValues originals, Action<string> status)
+    {
+        _player = summary.Player;
+        _originals = originals;
+        _status = status;
+
+        // Remember the untouched bytes the first time this player is opened, so Revert is exact.
+        originals.Capture(_player);
+
+        FullName = summary.Name;
+        var parts = new[]
+        {
+            summary.Club.Length > 0 ? summary.Club : "No club",
+            summary.Nation,
+            summary.DateOfBirth is { } dob ? $"born {dob:d MMM yyyy}" : null,
+            summary.BestPositions.Length > 0 ? summary.BestPositions : null,
+            $"ID {summary.PersonId}",
+        };
+        Details = string.Join("  ·  ", parts.Where(p => !string.IsNullOrEmpty(p)));
+
+        Numbers =
+        [
+            new(_player.CurrentAbility, status),
+            new(_player.PotentialAbility, status),
+            new(_player.CurrentReputation, status, "unverified label"),
+            new(_player.HomeReputation, status, "unverified label"),
+            new(_player.WorldReputation, status),
+        ];
+
+        var categories = AttributeTabs
+            .Select(t => new FieldCategoryViewModel(t.Title, t.Names.Select(n => Field(_player.Attributes, n)).ToList()))
+            .ToList();
+        categories.Add(new FieldCategoryViewModel("Positions", _player.Positions.Names.Select(n => Field(_player.Positions, n)).ToList()));
+        categories.Add(new FieldCategoryViewModel("Personality (unverified)", _player.Personality.Names.Select(n => Field(_player.Personality, n)).ToList()));
+        Categories = categories;
+    }
+
+    private FieldViewModel Field(FieldGroup group, string name) => new(group, name, _status);
+
+    private IEnumerable<FieldViewModel> Tab(string title) => Categories.First(c => c.Title == title).Fields;
+
+    [RelayCommand]
+    private void Refresh()
+    {
+        foreach (var n in Numbers) n.Refresh();
+        foreach (var field in Categories.SelectMany(c => c.Fields)) field.Refresh();
+    }
+
+    [RelayCommand]
+    private void Revert()
+    {
+        Try(() => _originals.Restore(_player), $"Reverted {FullName} to how they were when first opened.");
+    }
+
+    // ---- Quick actions -------------------------------------------------------------------------
+
+    [RelayCommand]
+    private void AttributesUp() => Try(() => AdjustVisible(+1), $"{FullName}: all technical, mental and physical attributes +1.");
+
+    [RelayCommand]
+    private void AttributesDown() => Try(() => AdjustVisible(-1), $"{FullName}: all technical, mental and physical attributes −1.");
+
+    [RelayCommand]
+    private void MaxPotential() => Try(() => _player.PotentialAbility.Set(200), $"{FullName}: potential ability set to 200.");
+
+    [RelayCommand]
+    private void MatchCaToPa() => Try(() => _player.CurrentAbility.Set(_player.PotentialAbility.Get()),
+        $"{FullName}: current ability raised to match potential.");
+
+    [RelayCommand]
+    private void PerfectHidden() => Try(() =>
+    {
+        _player.Attributes.Set("Consistency", 20);
+        _player.Attributes.Set("ImportantMatches", 20);
+        _player.Attributes.Set("Versatility", 20);
+        _player.Attributes.Set("InjuryProneness", 1);
+        _player.Attributes.Set("Dirtiness", 1);
+    }, $"{FullName}: hidden attributes set to ideal (Consistency/Important Matches/Versatility 20, Injury Proneness/Dirtiness 1).");
+
+    private void AdjustVisible(int delta)
+    {
+        foreach (var field in VisibleAttributeTabs.SelectMany(Tab).Where(f => f.Name is not ("LeftFoot" or "RightFoot")))
+            _player.Attributes.Set(field.Name, field.Value + delta);
+    }
+
+    private void Try(Action action, string done)
+    {
+        try
+        {
+            action();
+            Refresh();
+            _status(done);
+        }
+        catch (Exception ex)
+        {
+            _status($"Failed: {ex.Message}");
+        }
+    }
+}
+
+/// <summary>Per-session backup of each player's original bytes, keyed by object address.</summary>
+public sealed class OriginalValues
+{
+    private readonly Dictionary<nint, Saved> _byPlayer = new();
+
+    private sealed record Saved(byte[] Attributes, byte[] Positions, byte[] Personality, int[] Numbers);
+
+    public void Capture(Player player)
+    {
+        if (_byPlayer.ContainsKey(player.Address)) return;
+        _byPlayer[player.Address] = new Saved(
+            player.Attributes.ReadAll(), player.Positions.ReadAll(), player.Personality.ReadAll(),
+            player.Numbers.Select(n => n.Get()).ToArray());
+    }
+
+    public void Restore(Player player)
+    {
+        if (!_byPlayer.TryGetValue(player.Address, out var saved)) return;
+        player.Attributes.WriteAll(saved.Attributes);
+        player.Positions.WriteAll(saved.Positions);
+        player.Personality.WriteAll(saved.Personality);
+        for (int i = 0; i < saved.Numbers.Length; i++) player.Numbers[i].Set(saved.Numbers[i]);
+    }
+
+    public int EditedCount => _byPlayer.Count;
+}

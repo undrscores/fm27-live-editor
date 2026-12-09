@@ -1,4 +1,3 @@
-using System.Text;
 using FmEditor.Memory;
 
 namespace FmEditor.Game;
@@ -15,25 +14,71 @@ public sealed class Player
     public FieldGroup Positions { get; }
     public FieldGroup Personality { get; }
 
+    public NumberField CurrentAbility { get; }
+    public NumberField PotentialAbility { get; }
+    public NumberField CurrentReputation { get; }
+    public NumberField HomeReputation { get; }
+    public NumberField WorldReputation { get; }
+
+    /// <summary>All the 16-bit "number" fields, in display order.</summary>
+    public IReadOnlyList<NumberField> Numbers { get; }
+
     public Player(IMemory memory, GameLayout layout, nint address)
     {
         _memory = memory;
         _layout = layout;
         Address = address;
 
-        nint playingData = address + layout.Player.PlayingData;
-        Attributes = new FieldGroup(memory, playingData + layout.AttributesOffset, layout.Attributes);
-        Positions = new FieldGroup(memory, playingData + layout.PositionsOffset, layout.Positions);
-        Personality = new FieldGroup(memory, address + layout.Player.Personality, layout.Personality);
+        var p = layout.Player;
+        nint playingData = address + p["playingData"];
+        Attributes = new FieldGroup(memory, playingData + layout.PlayingData["attributes"], layout.Attributes);
+        Positions = new FieldGroup(memory, playingData + layout.PlayingData["positions"], layout.Positions);
+        Personality = new FieldGroup(memory, address + p["personality"], layout.Personality);
+
+        CurrentAbility = new NumberField(memory, "Current Ability", address + p["currentAbility"], 1, 200);
+        PotentialAbility = new NumberField(memory, "Potential Ability", address + p["potentialAbility"], 1, 200);
+        CurrentReputation = new NumberField(memory, "Current Reputation", address + p["currentReputation"], 0, 10000);
+        HomeReputation = new NumberField(memory, "Home Reputation", address + p["homeReputation"], 0, 10000);
+        WorldReputation = new NumberField(memory, "World Reputation", address + p["worldReputation"], 0, 10000);
+        Numbers = [CurrentAbility, PotentialAbility, CurrentReputation, HomeReputation, WorldReputation];
     }
 
-    public int PersonId => _memory.Read<int>(Address + _layout.Player.PersonId);
+    public int PersonId => _memory.Read<int>(Address + _layout.Player["personId"]);
 
-    public string FirstName => ReadName(_layout.Player.FirstName);
-    public string LastName => ReadName(_layout.Player.LastName);
+    // Person names: field -> name-table entry -> text (two hops).
+    public string FirstName => FmText.ReadVia(_memory, Address + _layout.Player["firstName"], hops: 2);
+    public string LastName => FmText.ReadVia(_memory, Address + _layout.Player["lastName"], hops: 2);
     public string FullName => $"{FirstName} {LastName}".Trim();
 
-    public DateOnly? DateOfBirth => ReadDate(Address + _layout.Player.DateOfBirth);
+    public DateOnly? DateOfBirth => ReadDate(Address + _layout.Player["dateOfBirth"]);
+
+    /// <summary>player -> TEAM -> CLUB, or 0 for players without a club.</summary>
+    public nint ClubAddress
+    {
+        get
+        {
+            nint team = FmText.Pointer(_memory, Address + _layout.Player["team"]);
+            return team == 0 ? 0 : FmText.Pointer(_memory, team + _layout.Team["club"]);
+        }
+    }
+
+    public string ClubName
+    {
+        get
+        {
+            nint club = ClubAddress;
+            return club == 0 ? "" : FmText.ReadVia(_memory, club + _layout.Club["name"]);
+        }
+    }
+
+    public string NationName
+    {
+        get
+        {
+            nint nation = FmText.Pointer(_memory, Address + _layout.Player["nation"]);
+            return nation == 0 ? "" : FmText.ReadVia(_memory, nation + _layout.Nation["name"]);
+        }
+    }
 
     public int? AgeOn(DateOnly date)
     {
@@ -43,27 +88,8 @@ public sealed class Player
         return age;
     }
 
-    /// <summary>name field -> name-table entry -> { int32 length; UTF-8 text }.</summary>
-    private string ReadName(int fieldOffset)
-    {
-        try
-        {
-            nint entry = _memory.ReadPointer(Address + fieldOffset);
-            if (entry == 0) return "";
-            nint text = _memory.ReadPointer(entry);
-            if (text == 0) return "";
-            int length = _memory.Read<int>(text);
-            if (length is <= 0 or > 128) return "";
-            return Encoding.UTF8.GetString(_memory.ReadBytes(text + 4, length));
-        }
-        catch (MemoryAccessException)
-        {
-            return "";
-        }
-    }
-
     /// <summary>FM dates: uint16 day-of-year (1-based) + uint16 year. Year 1900 means "no date".</summary>
-    internal DateOnly? ReadDate(nint address)
+    private DateOnly? ReadDate(nint address)
     {
         ushort day = _memory.Read<ushort>(address);
         ushort year = _memory.Read<ushort>(address + 2);

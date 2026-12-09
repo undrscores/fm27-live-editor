@@ -6,20 +6,25 @@ namespace FmEditor.Game;
 /// <summary>A named group of one-byte fields stored next to each other (attributes, positions, personality).</summary>
 public sealed record FieldGroupLayout(int Scale, IReadOnlyDictionary<string, int> Fields);
 
-public sealed record PlayerLayout(
-    string ClassName, int Size,
-    int Team, int PlayingData, int PersonId, int FirstName, int LastName,
-    int Nation, int Personality, int BirthCity, int DateOfBirth, int Contract);
+/// <summary>A C++ object: its RTTI class name (if any), size, and named field offsets.</summary>
+public sealed record ObjectLayout(string? ClassName, int Size, IReadOnlyDictionary<string, int> Fields)
+{
+    public int this[string field] =>
+        Fields.TryGetValue(field, out int offset) ? offset : throw new KeyNotFoundException($"Layout has no field '{field}'.");
+
+    public bool Has(string field) => Fields.ContainsKey(field);
+}
 
 /// <summary>Where things live in memory for one game build. Loaded from layouts/fm27-&lt;build&gt;.json.</summary>
 public sealed class GameLayout
 {
     public required string Build { get; init; }
     public required string Module { get; init; }
-    public required PlayerLayout Player { get; init; }
-    public required string PlayingDataClass { get; init; }
-    public required int PositionsOffset { get; init; }
-    public required int AttributesOffset { get; init; }
+    public required ObjectLayout Player { get; init; }
+    public required ObjectLayout PlayingData { get; init; }
+    public required ObjectLayout Team { get; init; }
+    public required ObjectLayout Club { get; init; }
+    public required ObjectLayout Nation { get; init; }
     public required FieldGroupLayout Attributes { get; init; }
     public required FieldGroupLayout Positions { get; init; }
     public required FieldGroupLayout Personality { get; init; }
@@ -29,21 +34,15 @@ public sealed class GameLayout
     public static GameLayout Load(string path)
     {
         var root = JsonNode.Parse(File.ReadAllText(path))!;
-        var p = root["player"]!;
-        var f = p["fields"]!;
-        var pd = root["playingData"]!;
-
         return new GameLayout
         {
             Build = (string)root["build"]!,
             Module = (string)root["module"]!,
-            Player = new PlayerLayout(
-                (string)p["class"]!, Hex(p["size"]),
-                Hex(f["team"]), Hex(f["playingData"]), Hex(f["personId"]), Hex(f["firstName"]), Hex(f["lastName"]),
-                Hex(f["nation"]), Hex(f["personality"]), Hex(f["birthCity"]), Hex(f["dateOfBirth"]), Hex(f["contract"])),
-            PlayingDataClass = (string)pd["class"]!,
-            PositionsOffset = Hex(pd["positionsOffset"]),
-            AttributesOffset = Hex(pd["attributesOffset"]),
+            Player = Object(root["player"]!),
+            PlayingData = Object(root["playingData"]!),
+            Team = Object(root["team"]!),
+            Club = Object(root["club"]!),
+            Nation = Object(root["nation"]!),
             Attributes = Group(root["attributes"]!),
             Positions = Group(root["positions"]!),
             Personality = Group(root["personality"]!),
@@ -64,6 +63,11 @@ public sealed class GameLayout
         }
         return null;
     }
+
+    private static ObjectLayout Object(JsonNode node) => new(
+        (string?)node["class"],
+        node["size"] is { } size ? Hex(size) : 0,
+        node["fields"]!.AsObject().ToDictionary(kv => kv.Key, kv => Hex(kv.Value)));
 
     private static FieldGroupLayout Group(JsonNode node) => new(
         (int)node["scale"]!,
