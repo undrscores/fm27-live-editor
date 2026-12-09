@@ -229,7 +229,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             s => Status = s, () => ReloadAsync(ViewMode.Players));
 
         _massStaff = new MassEditViewModel(
-            new MassEditor<FmEditor.Game.Staff>("staff", MassFields.ForStaff(),
+            new MassEditor<FmEditor.Game.Staff>("staff", MassFields.ForStaff(layout),
                 () => Staff.Select(r => r.Summary.Staff).ToList(),
                 MassFields.Snapshot, s => s.FullName, StaffEditorViewModel.CaptureOriginal),
             s => Status = s, () => ReloadAsync(ViewMode.Staff));

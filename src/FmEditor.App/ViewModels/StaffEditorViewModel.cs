@@ -50,7 +50,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
         var categories = Tabs
             .Select(t => new FieldCategoryViewModel(t.Title, t.Names.Select(n => new FieldViewModel(_staff.GroupFor(n), n, status)).ToList()))
             .ToList();
-        categories.Add(new("Personality", _staff.Personality.Names.Select(n => new FieldViewModel(_staff.Personality, n, status)).ToList()));
+        categories.Add(new("Personality", _staff.Personality.Names.Select(n => new FieldViewModel(_staff.Personality, n, status, PersonalityPresets.Descriptions.GetValueOrDefault(n))).ToList()));
         categories.Add(new("Unmapped", _staff.Attributes.Names.Where(n => n.StartsWith("Unknown"))
             .Select(n => new FieldViewModel(_staff.Attributes, n, status))
             .Concat(_staff.Tendencies.Names.Where(n => n.StartsWith("Tendency")).Select(n => new FieldViewModel(_staff.Tendencies, n, status)))
@@ -58,6 +58,25 @@ public sealed partial class StaffEditorViewModel : ObservableObject
         Categories = categories;
     }
 
+
+
+    public IReadOnlyList<string> PersonalityPresetNames { get; } = PersonalityPresets.All.Select(p => p.Name).ToList();
+
+    [RelayCommand]
+    private void ApplyPersonality(string? name)
+    {
+        if (PersonalityPresets.Find(name) is not { } preset) return;
+        try
+        {
+            PersonalityPresets.Apply(_staff.Personality, preset);
+            Refresh();
+            _status($"{FullName}: personality set to \"{preset.Name}\".");
+        }
+        catch (Exception ex)
+        {
+            _status($"Failed: {ex.Message}");
+        }
+    }
 
     [RelayCommand]
     private void Refresh()

@@ -65,7 +65,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
             .Select(t => new FieldCategoryViewModel(t.Title, t.Names.Select(n => Field(_player.Attributes, n)).ToList()))
             .ToList();
         categories.Add(new FieldCategoryViewModel("Positions", _player.Positions.Names.Select(n => Field(_player.Positions, n)).ToList()));
-        categories.Add(new FieldCategoryViewModel("Personality (unverified)", _player.Personality.Names.Select(n => Field(_player.Personality, n)).ToList()));
+        categories.Add(new FieldCategoryViewModel("Personality", _player.Personality.Names.Select(n => new FieldViewModel(_player.Personality, n, status, PersonalityPresets.Descriptions.GetValueOrDefault(n))).ToList()));
         Categories = categories;
     }
 
@@ -109,6 +109,18 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     private void Revert()
     {
         Try(() => { _originals.Restore(_player); Contract?.Revert(); }, $"Reverted {FullName} to how they were when first opened.");
+    }
+
+
+    // ---- Personality presets -------------------------------------------------------------------
+
+    public IReadOnlyList<string> PersonalityPresetNames { get; } = PersonalityPresets.All.Select(p => p.Name).ToList();
+
+    [RelayCommand]
+    private void ApplyPersonality(string? name)
+    {
+        if (PersonalityPresets.Find(name) is not { } preset) return;
+        Try(() => PersonalityPresets.Apply(_player.Personality, preset), $"{FullName}: personality set to \"{preset.Name}\".");
     }
 
     // ---- Quick actions -------------------------------------------------------------------------

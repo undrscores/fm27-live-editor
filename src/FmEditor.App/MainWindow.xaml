@@ -126,7 +126,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="4,5" ToolTip="{Binding Raw, StringFormat=Stored value in memory: {0}}">
+                                        <Grid Margin="4,5" ToolTip="{Binding Tooltip}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="150"/>
                                                 <ColumnDefinition Width="*"/>
@@ -198,6 +198,22 @@
                     <Button Style="{StaticResource SmallButton}" Content="CA = PA" Command="{Binding MatchCaToPaCommand}"/>
                     <Button Style="{StaticResource SmallButton}" Content="Ideal hidden attributes" Command="{Binding PerfectHiddenCommand}"/>
                 </WrapPanel>
+
+                <!-- Personality presets: one click sets all eight traits -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Text="Personality:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                    <ItemsControl ItemsSource="{Binding PersonalityPresetNames}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource SmallButton}" Content="{Binding}"
+                                        Command="{Binding DataContext.ApplyPersonalityCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                        ToolTip="Sets all eight personality traits. Open the Personality tab to fine-tune."/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
 
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
                            Text="Changes are written to the game immediately. Reopen the player's screen in FM to see them. Displayed attribute values can differ by ±1 in game. Test on a copy of your save."/>
@@ -323,6 +339,21 @@
                     <Button Style="{StaticResource SmallButton}" Content="All attributes 20" Command="{Binding MaxAttributesCommand}"/>
                     <Button Style="{StaticResource SmallButton}" Content="All attributes 1" Command="{Binding MinAttributesCommand}"/>
                 </WrapPanel>
+
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Text="Personality:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                    <ItemsControl ItemsSource="{Binding PersonalityPresetNames}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource SmallButton}" Content="{Binding}"
+                                        Command="{Binding DataContext.ApplyPersonalityCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                        ToolTip="Sets all eight personality traits. Open the Personality tab to fine-tune."/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
                 <TabControl ItemsSource="{Binding Categories}" Style="{StaticResource FieldTabs}"/>
             </DockPanel>
         </DataTemplate>

@@ -79,6 +79,13 @@ public static class MassFields
                 fields.Add(new($"{title} · {NameFormat.Humanize(n)}", p => [Attr(p, n)]));
             }
 
+        // Personality traits (1-20).
+        foreach (var trait in layout.Personality.Fields.OrderBy(kv => kv.Value).Select(kv => kv.Key))
+        {
+            string t = trait;
+            fields.Add(new($"Personality · {t}", p => [new ValueSlot(() => p.Personality.Get(t), v => p.Personality.Set(t, (int)v))]));
+        }
+
         // Position ratings.
         foreach (var position in layout.Positions.Fields.OrderBy(kv => kv.Value).Select(kv => kv.Key))
         {
@@ -109,7 +116,7 @@ public static class MassFields
 
     // ---- Staff -----------------------------------------------------------------------------------
 
-    public static List<MassField<Staff>> ForStaff()
+    public static List<MassField<Staff>> ForStaff(GameLayout layout)
     {
         var tabs = StaffFieldGroups.Tabs;
         var fields = new List<MassField<Staff>>
@@ -118,6 +125,12 @@ public static class MassFields
         };
         foreach (var (title, names) in tabs)
             fields.Add(new($"All {title.ToLowerInvariant()} attributes", s => names.Select(n => StaffAttr(s, n))));
+
+        foreach (var trait in layout.Personality.Fields.OrderBy(kv => kv.Value).Select(kv => kv.Key))
+        {
+            string t = trait;
+            fields.Add(new($"Personality · {t}", s => [new ValueSlot(() => s.Personality.Get(t), v => s.Personality.Set(t, (int)v))]));
+        }
 
         fields.Add(new("Contract · weekly wage (club currency)", s => WageSlots(s.Contract)));
         fields.Add(new("Contract · expiry year", s => ExpirySlots(s.Contract)));

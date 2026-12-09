@@ -17,12 +17,23 @@ public sealed partial class FieldViewModel : ObservableObject
     [ObservableProperty] private int _value;
     [ObservableProperty] private byte _raw;
 
-    public FieldViewModel(FieldGroup group, string name, Action<string> reportError)
+    /// <summary>Optional plain-English explanation shown in the tooltip (personality traits use this).</summary>
+    public string? Description { get; }
+
+    /// <summary>The hover text: the explanation (if any) and the exact number stored in the game.</summary>
+    public string Tooltip => Description is null
+        ? $"Stored value in memory: {Raw}"
+        : $"{Description}{Environment.NewLine}Stored value in memory: {Raw}";
+
+    partial void OnRawChanged(byte value) => OnPropertyChanged(nameof(Tooltip));
+
+    public FieldViewModel(FieldGroup group, string name, Action<string> reportError, string? description = null)
     {
         _group = group;
         _reportError = reportError;
         Name = name;
         DisplayName = Humanize(name);
+        Description = description;
         Refresh();
     }
 
@@ -65,4 +76,8 @@ public sealed partial class FieldViewModel : ObservableObject
 }
 
 /// <summary>A tab in the editor: a titled list of fields.</summary>
-public sealed record FieldCategoryViewModel(string Title, IReadOnlyList<FieldViewModel> Fields);
+public sealed record FieldCategoryViewModel(string Title, IReadOnlyList<FieldViewModel> Fields)
+{
+    /// <summary>Tab name for screen readers and UI automation (otherwise they see the type name).</summary>
+    public override string ToString() => Title;
+}

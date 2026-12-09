@@ -20,7 +20,7 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Ability | **Current / Potential Ability** (CA/PA) | ✅ |
 | Reputation | Three reputation values (0–10000) | ✅ (current/home labels unverified) |
 | Height | Height in cm | ✅ |
-| Personality | 8 personality attributes | ✅ first two (Adaptability, Ambition) confirmed in game; the rest are in the same order as older FMs |
+| Personality | All 8 traits for players and staff, each with a plain-English hint; five one-click presets (Model professional, Loyal servant, Driven winner, Balanced, Troublemaker); trait fields in mass edit. FM's own label ("Fairly Ambitious") is computed by the game from these numbers | ✅ Adaptability and Ambition confirmed in game; the other six follow the same alphabetical order |
 | Quick actions | Attributes ±1, PA 200, CA = PA, ideal hidden attributes | ✅ |
 | Undo | Exact per-session revert of every player/staff you opened | ✅ |
 | Staff | ~55k staff: list, search, edit 21 of 22 attributes (Coaching / Mental / Knowledge / Scouting / Medical tabs) and personality | ✅ Determination not located yet |
