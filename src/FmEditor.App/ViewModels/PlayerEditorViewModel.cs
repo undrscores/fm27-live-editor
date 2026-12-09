@@ -50,6 +50,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
 
         Contract = ContractViewModel.TryCreate(_player.Contract, status);
         UpdateRoles();
+        UpdatePersonality();
 
         Numbers =
         [
@@ -102,6 +103,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
         foreach (var n in Numbers) n.Refresh();
         Contract?.Refresh();
         UpdateRoles();
+        UpdatePersonality();
         foreach (var field in Categories.SelectMany(c => c.Fields)) field.Refresh();
     }
 
@@ -112,15 +114,52 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     }
 
 
-    // ---- Personality presets -------------------------------------------------------------------
+    // ---- Personality type ----------------------------------------------------------------------
 
-    public IReadOnlyList<string> PersonalityPresetNames { get; } = PersonalityPresets.All.Select(p => p.Name).ToList();
+    private const string NewgenSuffix = " (newgen)";
 
-    [RelayCommand]
-    private void ApplyPersonality(string? name)
+    /// <summary>The label the published rules give this player's numbers (FM computes the real one itself).</summary>
+    [ObservableProperty] private string _personalityEstimate = "";
+
+    public IReadOnlyList<string> PersonalityTypeNames { get; } =
+        PersonalityTypes.All.Select(t => t.NewgenOnly ? t.Name + NewgenSuffix : t.Name).ToList();
+
+    [ObservableProperty] private string _selectedPersonalityType = "Model Citizen";
+
+    private void UpdatePersonality()
     {
-        if (PersonalityPresets.Find(name) is not { } preset) return;
-        Try(() => PersonalityPresets.Apply(_player.Personality, preset), $"{FullName}: personality set to \"{preset.Name}\".");
+        try
+        {
+            var all = PersonalityDesigner.EstimateAll(_player);
+            PersonalityEstimate = all.Count == 0
+                ? "no label matches"
+                : all.Count == 1 ? all[0].Name : $"{all[0].Name} (also fits: {string.Join(", ", all.Skip(1).Take(3).Select(t => t.Name))})";
+        }
+        catch (Exception)
+        {
+            PersonalityEstimate = "";
+        }
+    }
+
+    /// <summary>Sets the personality traits (and the Determination or Leadership the label needs) so FM shows the chosen label.</summary>
+    [RelayCommand]
+    private void ApplyPersonalityType()
+    {
+        string name = SelectedPersonalityType.Replace(NewgenSuffix, "");
+        if (PersonalityTypes.Find(name) is not { } type) return;
+        if (PersonalityDesigner.Design(type) is not { } design)
+        {
+            _status($"No values found for \"{type.Name}\".");
+            return;
+        }
+
+        string note = design.Exact ? "" : " The published rules also fit another label first, so check the result in FM.";
+        Try(() =>
+        {
+            foreach (var (trait, value) in design.Traits) _player.Personality.Set(trait, value);
+            _player.Attributes.Set("Determination", design.Determination);
+            _player.Attributes.Set("Leadership", design.Leadership);
+        }, $"{FullName}: set up for \"{type.Name}\" (Determination {design.Determination}, Leadership {design.Leadership}). Reopen the page in FM to see the label.{note}");
     }
 
     // ---- Quick actions -------------------------------------------------------------------------

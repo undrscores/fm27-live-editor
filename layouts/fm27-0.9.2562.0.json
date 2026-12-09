@@ -131,11 +131,11 @@
   },
 
   "personality": {
-    "verified": "partial: Adaptability (idx 0) and Ambition (idx 1) confirmed in game on a player and a staff member (Ambition 2 = Unambitious, 15 = Fairly Ambitious); the remaining six assume the standard alphabetical order. FM derives labels like Fairly Ambitious from these numbers with rules compiled into the game, so they cannot be read from files.",
+    "verified": "CONFIRMED in game 2026-12-09 by single-trait test personalities on six squad members (labels Fairly Loyal, Jovial, Model Professional, Fairly Sporting, Perfectionist, Resolute) and a 16-player fit against the published label rules. Slot 0 (Adaptability) is assumed: it is not used by any label.",
     "scale": 1,
     "fields": {
-      "Adaptability": 0, "Ambition": 1, "Controversy": 2, "Loyalty": 3,
-      "Pressure": 4, "Professionalism": 5, "Sportsmanship": 6, "Temperament": 7
+      "Adaptability": 0, "Ambition": 1, "Loyalty": 2, "Pressure": 3,
+      "Professionalism": 4, "Sportsmanship": 5, "Temperament": 6, "Controversy": 7
     }
   },
 

@@ -199,21 +199,19 @@
                     <Button Style="{StaticResource SmallButton}" Content="Ideal hidden attributes" Command="{Binding PerfectHiddenCommand}"/>
                 </WrapPanel>
 
-                <!-- Personality presets: one click sets all eight traits -->
-                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
-                    <TextBlock Text="Personality:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,6"/>
-                    <ItemsControl ItemsSource="{Binding PersonalityPresetNames}">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource SmallButton}" Content="{Binding}"
-                                        Command="{Binding DataContext.ApplyPersonalityCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        CommandParameter="{Binding}"
-                                        ToolTip="Sets all eight personality traits. Open the Personality tab to fine-tune."/>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                <!-- Personality: FM's label (estimated) and a way to pick one -->
+                <Border DockPanel.Dock="Top" Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock FontSize="12" TextWrapping="Wrap" ToolTip="Worked out from the published label rules; FM decides the real label itself. Refresh re-checks after edits.">
+                            <Run Text="Personality (estimated): " Foreground="{StaticResource Muted}"/><Run Text="{Binding PersonalityEstimate, Mode=OneWay}" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+                        </TextBlock>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <ComboBox Width="220" Height="28" ItemsSource="{Binding PersonalityTypeNames}" SelectedItem="{Binding SelectedPersonalityType}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="Set personality type" Command="{Binding ApplyPersonalityTypeCommand}" Margin="8,0,0,0"
+                                    ToolTip="Sets the traits and the Determination or Leadership that this label needs. Newgen labels are only given to generated players."/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
 
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
                            Text="Changes are written to the game immediately. Reopen the player's screen in FM to see them. Displayed attribute values can differ by ±1 in game. Test on a copy of your save."/>

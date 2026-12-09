@@ -40,6 +40,8 @@ if (args[0] == "staff")
     }
     return 0;
 }
+if (args[0] == "setpersonality")
+    return SetPersonality(options);
 if (args[0] == "personalityfit")
     return PersonalityFit(options);
 if (args[0] == "clubs")
@@ -612,6 +614,65 @@ static int ObjectStrings(ProcessHandle game, nint address, int length)
         var s = System.Text.Encoding.UTF8.GetString(b, 4, len);
         return s.All(c => !char.IsControl(c) && c != '�') ? s : null;
     }
+}
+
+/// <summary>
+/// Controlled personality test edits. Every change records the original personality bytes, Determination and Leadership
+/// in a backup file so "--restore file" puts them back exactly.
+///   setpersonality --name "X" --values 10,10,20,10,10,10,10,10 [--det 12] [--lead 8] [--backup file]
+///   setpersonality --restore file
+/// </summary>
+static int SetPersonality(Dictionary<string, string> options)
+{
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: true);
+    var players = session.FindPlayers();
+    FmEditor.Game.Player? Find(string name) => players.FirstOrDefault(x => x.FullName.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    if (options.TryGetValue("restore", out var restoreFile))
+    {
+        foreach (var line in File.ReadAllLines(restoreFile).Where(l => l.Contains('|')).Reverse())
+        {
+            var f = line.Split('|');
+            if (Find(f[0]) is not { } p) { Console.WriteLine($"  (no player named \"{f[0]}\")"); continue; }
+            p.Personality.WriteAll(Convert.FromHexString(f[1]));
+            p.Attributes.SetRaw("Determination", byte.Parse(f[2]));
+            p.Attributes.SetRaw("Leadership", byte.Parse(f[3]));
+            Console.WriteLine($"restored {p.FullName}: personality {string.Join(",", p.Personality.ReadAll())}");
+        }
+        return 0;
+    }
+
+    string who = options.GetValueOrDefault("name") ?? "";
+    if (Find(who) is not { } player) { Console.WriteLine($"No player named \"{who}\"."); return 1; }
+    string backup = options.GetValueOrDefault("backup") ?? "dumps/personality-backup.txt";
+
+    // --type "Model Citizen": use the designer (the same code as the editor's "Set personality type" button).
+    if (options.TryGetValue("type", out var typeName))
+    {
+        var type = FmEditor.Game.PersonalityTypes.Find(typeName);
+        var design = type is null ? null : FmEditor.Game.PersonalityDesigner.Design(type);
+        if (design is null) { Console.WriteLine($"No design for \"{typeName}\"."); return 1; }
+        File.AppendAllLines(backup, [$"{player.FullName}|{Convert.ToHexString(player.Personality.ReadAll())}|{player.Attributes.GetRaw("Determination")}|{player.Attributes.GetRaw("Leadership")}"]);
+        foreach (var (trait, value) in design.Traits) player.Personality.Set(trait, value);
+        player.Attributes.Set("Determination", design.Determination);
+        player.Attributes.Set("Leadership", design.Leadership);
+        var predicted = FmEditor.Game.PersonalityDesigner.Estimate(player);
+        Console.WriteLine($"{player.FullName,-20} wanted {design.Type.Name,-20} exact={design.Exact,-5} predicts {predicted?.Name,-20} values: {string.Join(", ", design.Values.Select(kv => $"{kv.Key[..4]} {kv.Value}"))}");
+        return 0;
+    }
+
+    var values = (options.GetValueOrDefault("values") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse).ToArray();
+    if (values.Length != 8) { Console.WriteLine("--values needs eight numbers (slots 0..7)."); return 1; }
+
+    File.AppendAllLines(backup, [$"{player.FullName}|{Convert.ToHexString(player.Personality.ReadAll())}|{player.Attributes.GetRaw("Determination")}|{player.Attributes.GetRaw("Leadership")}"]);
+
+    var names = layout.Personality.Fields.OrderBy(kv => kv.Value).Select(kv => kv.Key).ToArray();
+    for (int i = 0; i < 8; i++) player.Personality.Set(names[i], values[i]);
+    if (options.TryGetValue("det", out var det)) player.Attributes.Set("Determination", int.Parse(det));
+    if (options.TryGetValue("lead", out var lead)) player.Attributes.Set("Leadership", int.Parse(lead));
+    Console.WriteLine($"{player.FullName}: personality now {string.Join(",", player.Personality.ReadAll())}, Determination {player.Attributes.Get("Determination")}, Leadership {player.Attributes.Get("Leadership")}");
+    return 0;
 }
 
 /// <summary>
