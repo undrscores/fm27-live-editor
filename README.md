@@ -30,7 +30,7 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Transfer, wage and scouting budgets | Wage budget/total are found in the finance records, but FM does not read those copies; the real source is not found | 🔜 |
 | Injuries, bans, morale, fitness | Not located yet | 🔜 |
 | Mass edit | "Mass edit…" on the Players, Staff and Clubs lists: change one thing for everyone in the list as filtered (add, subtract, set, multiply by %, raise to at least, cap at most). Two-click confirmation with a real before → after example, one-click undo. Confirmed in game | ✅ |
-| Role ratings | Not started | 🔜 |
+| Role ratings | 32 roles scored 0–100 from their key (3x) and preferable (1x) attributes. Every player gets a best role (among positions they can play); pick a role to rank everyone for it, filter by minimum rating, "needs the position (12+)" toggle; the editor lists a player's six best roles; CSV export. **An estimate**: FM and Genie Scout use their own internal formulas | ✅ |
 
 ## Requirements
 - Windows 10/11 and FM27. The tested target is Xbox / PC Game Pass build 0.9.2562.0.

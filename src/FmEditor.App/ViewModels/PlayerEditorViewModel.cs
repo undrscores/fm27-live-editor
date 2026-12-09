@@ -22,10 +22,16 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     public ContractViewModel? Contract { get; }
     public IReadOnlyList<FieldCategoryViewModel> Categories { get; }
 
-    public PlayerEditorViewModel(PlayerSummary summary, OriginalValues originals, Action<string> status)
+    private readonly IReadOnlyList<CompiledRole>? _roles;
+
+    /// <summary>The roles this player suits best (position 12+), as an estimate from their live attributes.</summary>
+    [ObservableProperty] private string _rolesText = "";
+
+    public PlayerEditorViewModel(PlayerSummary summary, OriginalValues originals, Action<string> status, IReadOnlyList<CompiledRole>? roles = null)
     {
         _player = summary.Player;
         _originals = originals;
+        _roles = roles;
         _status = status;
 
         // Remember the untouched bytes the first time this player is opened, so Revert is exact.
@@ -43,6 +49,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
         Details = string.Join("  ·  ", parts.Where(p => !string.IsNullOrEmpty(p)));
 
         Contract = ContractViewModel.TryCreate(_player.Contract, status);
+        UpdateRoles();
 
         Numbers =
         [
@@ -64,6 +71,29 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
 
     private FieldViewModel Field(FieldGroup group, string name) => new(group, name, _status);
 
+    /// <summary>Re-scores every role from the player's live attributes and lists the best six they can play.</summary>
+    private void UpdateRoles()
+    {
+        if (_roles is null) { RolesText = ""; return; }
+        try
+        {
+            var attributes = _player.Attributes.ReadAll();
+            var positions = _player.Positions.ReadAll();
+            var best = _roles
+                .Where(r => r.Fit(positions) >= RoleCatalog.MinimumFit)
+                .Select(r => (r.Name, Score: r.Rate(attributes)))
+                .OrderByDescending(x => x.Score)
+                .Take(6)
+                .Select(x => $"{x.Name} {x.Score:N0}%");
+            string text = string.Join("  ·  ", best);
+            RolesText = text.Length > 0 ? text : "No position rated 12+ for any role.";
+        }
+        catch (Exception)
+        {
+            RolesText = "";
+        }
+    }
+
     private IEnumerable<FieldViewModel> Tab(string title) => Categories.First(c => c.Title == title).Fields;
 
     [RelayCommand]
@@ -71,6 +101,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     {
         foreach (var n in Numbers) n.Refresh();
         Contract?.Refresh();
+        UpdateRoles();
         foreach (var field in Categories.SelectMany(c => c.Fields)) field.Refresh();
     }
 

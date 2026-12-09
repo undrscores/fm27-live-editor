@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:FmEditor.App.ViewModels"
         xmlns:app="clr-namespace:FmEditor.App"
-        Title="FM27 Live Editor" Width="1480" Height="900" MinWidth="1100" MinHeight="640"
+        Title="FM27 Live Editor" Width="1640" Height="900" MinWidth="1100" MinHeight="640"
         Background="{StaticResource Bg}">
 
     <Window.DataContext>
@@ -159,6 +159,9 @@
                     <StackPanel>
                         <TextBlock Text="{Binding FullName}" FontSize="24" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding Details}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" FontSize="12" ToolTip="Estimated from key and preferable attributes; Refresh re-scores after edits">
+                            <Run Text="Best roles: " Foreground="{StaticResource Muted}"/><Run Text="{Binding RolesText, Mode=OneWay}" Foreground="{StaticResource Accent}"/>
+                        </TextBlock>
                     </StackPanel>
                 </DockPanel>
 
@@ -338,7 +341,7 @@
 
         <Grid Margin="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="720"/>
+                <ColumnDefinition Width="860"/>
                 <ColumnDefinition Width="12"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -392,6 +395,26 @@
                             </StackPanel>
                         </StackPanel>
                     </Grid>
+                    <!-- Role search (players only) -->
+                    <Grid DockPanel.Dock="Top" Margin="10,0,10,4" Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="78"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,6,0" ToolTip="Estimated from the role's key and preferable attributes (key count 3x). Choose a role to rank everyone for it.">
+                            <TextBlock Style="{StaticResource Label}" Text="Role (rated 0–100)"/>
+                            <ComboBox ItemsSource="{Binding RoleOptions}" SelectedItem="{Binding SelectedRole}" Height="28"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,10,0">
+                            <TextBlock Style="{StaticResource Label}" Text="Min role %"/>
+                            <TextBox Text="{Binding MinRole, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        </StackPanel>
+                        <CheckBox Grid.Column="2" VerticalAlignment="Bottom" Margin="0,0,0,6" Content="Needs the position (12+)"
+                                  IsChecked="{Binding RequireFit}"
+                                  ToolTip="With a role chosen, only list players who can play that role's position (rated 12 or more)"/>
+                    </Grid>
+
                     <WrapPanel DockPanel.Dock="Top" Margin="10,4,10,6">
                         <Button Style="{StaticResource SmallButton}" Content="Wonderkids (≤19, PA 150+)" Command="{Binding WonderkidsCommand}"/>
                         <Button Style="{StaticResource SmallButton}" Content="Clear filters" Command="{Binding ClearFiltersCommand}"/>
@@ -419,6 +442,8 @@
                                 <DataGridTextColumn Header="PA" Binding="{Binding PA}" Width="42"/>
                                 <DataGridTextColumn Header="Wage £" Binding="{Binding Wage}" Width="62"/>
                                 <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="66"/>
+                                <DataGridTextColumn Header="Role" Binding="{Binding RoleName}" Width="1.5*"/>
+                                <DataGridTextColumn Header="%" Binding="{Binding RoleScore, StringFormat=N0}" Width="42"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <DataGrid Style="{StaticResource List}" ItemsSource="{Binding Staff}" SelectedItem="{Binding SelectedStaff}"

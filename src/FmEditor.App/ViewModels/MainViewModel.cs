@@ -21,6 +21,14 @@ public sealed record PlayerRow(PlayerSummary Summary, int? Age)
     /// <summary>Weekly wage in the base currency (GBP), for sorting and comparing across leagues.</summary>
     public int Wage => Summary.WageBase;
     public string Expires => Summary.ContractExpiry?.ToString("MM/yyyy") ?? "";
+
+    /// <summary>The role this player suits best (among positions they can play) and its 0–100 rating. Computed once.</summary>
+    public string BestRoleName { get; init; } = "";
+    public double BestRoleScore { get; init; }
+
+    /// <summary>What the list shows right now: the chosen role, or the best role when none is chosen. Set by the filter.</summary>
+    public string RoleName { get; set; } = "";
+    public double RoleScore { get; set; }
     public int PersonId => Summary.PersonId;
 }
 
@@ -45,6 +53,7 @@ public enum ViewMode { Players, Staff, Clubs }
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     public const string AnyPosition = "Any position";
+    public const string BestRoleOption = "Best role";
 
     private GameSession? _session;
     private GameLayout? _layout;
@@ -95,6 +104,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _minCa = "";
     [ObservableProperty] private string _minPa = "";
     [ObservableProperty] private string _expiresBy = "";
+    [ObservableProperty] private string _selectedRole = BestRoleOption;
+    [ObservableProperty] private string _minRole = "";
+    [ObservableProperty] private bool _requireFit = true;
+
+    private IReadOnlyList<CompiledRole> _roles = [];
+    public IReadOnlyList<string> RoleOptions { get; } = [BestRoleOption, .. RoleCatalog.Roles.Select(r => r.Name)];
 
     public IReadOnlyList<string> PositionOptions { get; private set; } = [AnyPosition];
 
@@ -122,12 +137,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var layoutFile = GameLayout.FindLayoutFile()
                 ?? throw new InvalidOperationException("No layouts/fm27-*.json found next to the app.");
             var layout = GameLayout.Load(layoutFile);
+            var roles = RoleCatalog.Compile(layout);
 
             var (session, players) = await Task.Run(() =>
             {
                 var s = GameSession.Attach(layout);
                 var rows = PlayerIndex.Build(s.Process, layout, s.FindPlayers(), s.VtableOf(layout.Contract.ClassName!) ?? 0)
-                    .Select(x => new PlayerRow(x, x.AgeOn(AgeReference)))
+                    .Select(x => MakeRow(x, roles))
                     .OrderByDescending(r => r.CA)
                     .ToList();
                 return (s, rows);
@@ -135,6 +151,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             _session = session;
             _layout = layout;
+            _roles = roles;
             _allPlayers = players;
             PositionOptions = [AnyPosition, .. layout.Positions.Fields.OrderBy(kv => kv.Value).Select(kv => kv.Key)];
             OnPropertyChanged(nameof(PositionOptions));
@@ -175,6 +192,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnMinCaChanged(string value) => ApplyFilter();
     partial void OnMinPaChanged(string value) => ApplyFilter();
     partial void OnExpiresByChanged(string value) => ApplyFilter();
+    partial void OnSelectedRoleChanged(string value) => ApplyFilter();
+    partial void OnMinRoleChanged(string value) => ApplyFilter();
+    partial void OnRequireFitChanged(bool value) => ApplyFilter();
 
     partial void OnModeChanged(ViewMode value)
     {
@@ -236,7 +256,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 nint? selected = SelectedPlayer?.Summary.Player.Address;
                 var rows = await Task.Run(() => PlayerIndex.Build(session.Process, layout, session.FindPlayers(), session.VtableOf(layout.Contract.ClassName!) ?? 0)
-                    .Select(x => new PlayerRow(x, x.AgeOn(AgeReference)))
+                    .Select(x => MakeRow(x, _roles))
                     .OrderByDescending(r => r.CA)
                     .ToList());
                 if (_session != session) return;
@@ -280,7 +300,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsClubsMode) Editor = value is null ? null : OpenClub(value);
     }
 
-    private object? OpenPlayer(PlayerRow row) => Open(row.Name, () => new PlayerEditorViewModel(row.Summary, _originals, s => Status = s));
+    /// <summary>Builds a list row and works out the player's best role once, so filtering stays instant.</summary>
+    private static PlayerRow MakeRow(PlayerSummary x, IReadOnlyList<CompiledRole> roles)
+    {
+        var (role, score) = RoleCatalog.Best(roles, x.Attributes, x.Positions);
+        return new PlayerRow(x, x.AgeOn(AgeReference))
+        {
+            BestRoleName = role.Name,
+            BestRoleScore = score,
+            RoleName = role.Name,
+            RoleScore = score,
+        };
+    }
+
+    private object? OpenPlayer(PlayerRow row) => Open(row.Name, () => new PlayerEditorViewModel(row.Summary, _originals, s => Status = s, _roles));
     private object? OpenStaff(StaffRow row) => Open(row.Name, () => new StaffEditorViewModel(row.Summary, s => Status = s));
 
     private object? OpenClub(ClubRow row) => Open(row.Name, () =>
@@ -319,7 +352,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         SearchText = "";
         Position = AnyPosition;
-        MaxAge = MinCa = MinPa = ExpiresBy = "";
+        MaxAge = MinCa = MinPa = ExpiresBy = MinRole = "";
+        SelectedRole = BestRoleOption;
+        RequireFit = true;
     }
 
     private void ApplyFilter()
@@ -337,14 +372,37 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             || club.Contains(text, StringComparison.CurrentCultureIgnoreCase)
             || nation.Contains(text, StringComparison.CurrentCultureIgnoreCase);
 
+        // Role: "Best role" shows each player's own best role; a chosen role scores everyone for that role.
+        double? minRole = double.TryParse(MinRole, NumberStyles.Float, CultureInfo.InvariantCulture, out var mr) ? mr : null;
+        var role = SelectedRole == BestRoleOption ? null : _roles.FirstOrDefault(x => x.Name == SelectedRole);
+        bool requireFit = RequireFit;
+        bool RoleMatches(PlayerRow r)
+        {
+            if (role is null)
+            {
+                r.RoleName = r.BestRoleName;
+                r.RoleScore = r.BestRoleScore;
+                return minRole is null || r.RoleScore >= minRole;
+            }
+            double score = role.Rate(r.Summary.Attributes);
+            r.RoleName = role.Name;
+            r.RoleScore = score;
+            return (!requireFit || role.Fit(r.Summary.Positions) >= RoleCatalog.MinimumFit)
+                   && (minRole is null || score >= minRole);
+        }
+
         Players = _allPlayers.Where(r =>
                 Matches(r.Name, r.Nation, r.Club)
                 && (maxAge is null || (r.Age is { } age && age <= maxAge))
                 && (minCa is null || r.CA >= minCa)
                 && (minPa is null || r.PA >= minPa)
                 && (expiresBy is null || (r.Summary.ContractExpiry is { } exp && exp.Year <= expiresBy))
-                && (posIndex < 0 || r.Summary.Positions[posIndex] >= 15))
+                && (posIndex < 0 || r.Summary.Positions[posIndex] >= 15)
+                && RoleMatches(r))
             .ToList();
+
+        // When a specific role is chosen the point is to see who is best at it, so rank by that role.
+        if (role is not null) Players = Players.OrderByDescending(r => r.RoleScore).ToList();
 
         Staff = _allStaff.Where(r =>
                 Matches(r.Name, r.Nation)
@@ -383,7 +441,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var scale = _layout.Attributes.Scale;
 
         var sb = new StringBuilder();
-        sb.AppendLine(string.Join(",", new[] { "Name", "Club", "Nation", "Born", "Age", "CA", "PA", "Best positions", "Wage GBP/wk", "Contract expires" }
+        sb.AppendLine(string.Join(",", new[] { "Name", "Club", "Nation", "Born", "Age", "CA", "PA", "Best positions", "Wage GBP/wk", "Contract expires", "Role", "Role %" }
             .Concat(attributeNames).Concat(positionNames.Select(n => "Pos " + n))));
         foreach (var r in Players)
         {
@@ -396,6 +454,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Csv(r.Positions),
                 r.Wage.ToString(CultureInfo.InvariantCulture),
                 r.Summary.ContractExpiry?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "",
+                Csv(r.RoleName),
+                r.RoleScore.ToString("F1", CultureInfo.InvariantCulture),
             };
             cells.AddRange(r.Summary.Attributes.Select(b => Math.Clamp((b + scale / 2) / scale, 1, 20).ToString(CultureInfo.InvariantCulture)));
             cells.AddRange(r.Summary.Positions.Select(b => b.ToString(CultureInfo.InvariantCulture)));
