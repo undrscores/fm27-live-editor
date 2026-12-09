@@ -24,7 +24,8 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Quick actions | Attributes ±1, PA 200, CA = PA, ideal hidden attributes | ✅ |
 | Undo | Exact per-session revert of every player/staff you opened | ✅ |
 | Staff | ~55k staff: list, search, edit 21 of 22 attributes (Coaching / Mental / Knowledge / Scouting / Medical tabs) and personality | ✅ Determination not located yet |
-| Contracts, wages, value | Contract object is located (`db::FULL_CONTRACT`) | 🔜 |
+| Contracts | Weekly wage (edited in the club's own currency) and expiry date, for players and staff. Wage and "Expires by" in the list and filters; CSV export | ✅ confirmed in game (FM rounds the wage it displays) |
+| Bonuses, release clause, squad status | Fields are visible in `db::FULL_CONTRACT` (`+0x24`…`+0x60`) but not named yet | 🔜 |
 | Clubs & finances | Club object and `db::CLUB_FINANCE` located; names shown | 🔜 |
 | Injuries, bans, morale, fitness | Not located yet | 🔜 |
 | Mass edit, role ratings | Not started | 🔜 |

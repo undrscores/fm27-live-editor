@@ -98,7 +98,7 @@
   "contract": {
     "class": ".?AVFULL_CONTRACT@db@@",
     "size": "0x100",
-    "notes": "Wage is u16 per week in the game's BASE currency (GBP); shown to the user in the club nation's currency (wage x rate). Dates: u16 day-of-year (low 9 bits; upper bits are flags on the start dates) + u16 year; 1900 = none. Found via correlation with CA over 46,535 contracts and confirmed on Milou Lont (129 GBP x 1.164 = 150 EUR; expiry day 182 of 2028 = 30/06/2028).",
+    "notes": "Wage is u16 per week in the game's BASE currency (GBP); shown in the club nation's currency (wage x rate). FM rounds the displayed wage (stored 200 GBP x 1.164 = 232.8 showed as 230) and the expiry date was confirmed by a live edit (30/06/2031). Dates: u16 day-of-year (low 9 bits; upper bits are flags on the start dates) + u16 year; 1900 = none. Found via correlation with CA over 46,535 contracts and confirmed on Milou Lont (129 GBP x 1.164 = 150 EUR; expiry day 182 of 2028 = 30/06/2028).",
     "fields": {
       "team": "0x10",
       "wage": "0x20",

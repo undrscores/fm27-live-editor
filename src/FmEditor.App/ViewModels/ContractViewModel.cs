@@ -19,7 +19,8 @@ public sealed partial class ContractViewModel : ObservableObject
 
     public string Note =>
         $"Wage is per week in {_contract.CurrencyName} ({_contract.CurrencySymbol}); the game stores £{_contract.BaseWage:N0} " +
-        $"and converts at ×{_contract.Rate:0.###}. Dates are dd/mm/yyyy.";
+        $"and FM rounds the wage it displays (233 shows as 230), " +
+        $"converting at ×{_contract.Rate:0.###}. Dates are dd/mm/yyyy.";
 
     [ObservableProperty] private int _wage;
     [ObservableProperty] private string _expiry = "";

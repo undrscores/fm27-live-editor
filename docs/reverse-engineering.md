@@ -60,8 +60,19 @@ how the UI asks the engine for data.
   you wrote (that is how Working With Youngsters was misplaced at first). Verify "unchanged" ones separately.
   The same word-encoding trick works for any attribute FM shows as text.
 
+### Contracts (found and confirmed)
+- `db::FULL_CONTRACT`: player +0x330, staff +0x1A8. Found by `contractstats` (correlates every field with CA over
+  all contracts: the wage came out at r = 0.51, ranging 0–30,000). `objstats ... --summary` profiles every slot.
+- Wage = u16 at +0x20, **per week in GBP**. Display currency comes from contract → TEAM (+0x10) → CLUB → NATION
+  (+0xD8) → CURRENCY_RECORD (nation +0x100): a float rate at +0x38, symbol at +0x30, name at +0x20.
+  Milou Lont: £129 × 1.164 = €150. FM rounds the displayed wage (£200 → 232.8 → "€230").
+- Expiry = u16 day-of-year (low 9 bits) at +0x48 + u16 year at +0x4A. Confirmed by a live edit (30/06/2031).
+  The start dates (+0x44, +0x4C) carry flag bits above the day.
+- Unnamed contract slots worth probing next: +0x24, +0x26, +0x28, +0x30, +0x38, +0x54, +0x56, +0x5A, +0x5C, +0x68.
+  `objstats ".?AVFULL_CONTRACT@db@@" --summary` shows how each one is distributed.
+
 ### Open leads
-- `db::FULL_CONTRACT` (player +0x330), `db::CLUB_FINANCE` (club +0x150), `db::STADIUM`, `db::COMP`.
+- `db::CLUB_FINANCE` (club +0x150), `db::STADIUM`, `db::COMP`.
 - Personality order: change "Ambition" and see if the personality description changes.
 - Reputation labels: work out which of +0x25E/+0x260 is current vs home.
 
