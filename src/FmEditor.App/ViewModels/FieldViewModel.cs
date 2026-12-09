@@ -61,7 +61,7 @@ public sealed partial class FieldViewModel : ObservableObject
     }
 
     /// <summary>"FreeKickTaking" -> "Free Kick Taking", "AMC" stays "AMC".</summary>
-    private static string Humanize(string name) => Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " ");
+    private static string Humanize(string name) => NameFormat.Humanize(name);
 }
 
 /// <summary>A tab in the editor: a titled list of fields.</summary>

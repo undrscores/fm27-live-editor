@@ -44,6 +44,12 @@ public sealed class Staff
 
     public int PersonId => _memory.Read<int>(Address + _layout.Staff["personId"]);
 
+    /// <summary>Which stored block an attribute lives in: personality (Adaptability), tendency bytes (Authority, Working With Youngsters) or the attribute block.</summary>
+    public FieldGroup GroupFor(string name) =>
+        Personality.Layout.Fields.ContainsKey(name) ? Personality
+        : Tendencies.Layout.Fields.ContainsKey(name) ? Tendencies
+        : Attributes;
+
     /// <summary>The staff member's contract, or null when they have none.</summary>
     public ContractView? Contract => ContractView.TryOpen(_memory, _layout, FmText.Pointer(_memory, Address + _layout.Staff["contract"]));
     public string FirstName => FmText.ReadVia(_memory, Address + _layout.Staff["firstName"], hops: 2);

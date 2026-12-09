@@ -10,6 +10,12 @@ public sealed partial class ClubEditorViewModel : ObservableObject
 {
     private static readonly Dictionary<nint, int> Originals = new();
 
+    /// <summary>Remembers a club's untouched balance (used by mass edit so Revert still goes back to the true original).</summary>
+    public static void CaptureOriginal(ClubView club)
+    {
+        if (!Originals.ContainsKey(club.Address)) Originals[club.Address] = club.BaseBalance;
+    }
+
     private readonly ClubView _club;
     private readonly Action<string> _status;
     private bool _refreshing;

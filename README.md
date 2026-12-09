@@ -29,7 +29,8 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Clubs | Clubs tab: search all clubs, see and edit the **overall balance** in the club's own currency (+1M / +10M / +100M / clear debt, exact revert). Confirmed in game | ✅ |
 | Transfer, wage and scouting budgets | Wage budget/total are found in the finance records, but FM does not read those copies; the real source is not found | 🔜 |
 | Injuries, bans, morale, fitness | Not located yet | 🔜 |
-| Mass edit, role ratings | Not started | 🔜 |
+| Mass edit | "Mass edit…" on the Players, Staff and Clubs lists: change one thing for everyone in the list as filtered (add, subtract, set, multiply by %, raise to at least, cap at most). Two-click confirmation with a real before → after example, one-click undo. Confirmed in game | ✅ |
+| Role ratings | Not started | 🔜 |
 
 ## Requirements
 - Windows 10/11 and FM27. The tested target is Xbox / PC Game Pass build 0.9.2562.0.

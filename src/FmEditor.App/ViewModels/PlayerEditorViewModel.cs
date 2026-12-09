@@ -7,19 +7,8 @@ namespace FmEditor.App.ViewModels;
 /// <summary>The right-hand editor for one player.</summary>
 public sealed partial class PlayerEditorViewModel : ObservableObject
 {
-    // How the attributes are grouped on screen. Names must match layouts/*.json.
-    public static readonly (string Title, string[] Names)[] AttributeTabs =
-    [
-        ("Technical", ["Corners", "Crossing", "Dribbling", "Finishing", "FirstTouch", "FreeKickTaking", "Heading",
-                       "LongShots", "LongThrows", "Marking", "Passing", "PenaltyTaking", "Tackling", "Technique"]),
-        ("Mental", ["Aggression", "Anticipation", "Bravery", "Composure", "Concentration", "Decisions", "Determination",
-                    "Flair", "Leadership", "OffTheBall", "Positioning", "Teamwork", "Vision", "WorkRate"]),
-        ("Physical", ["Acceleration", "Agility", "Balance", "JumpingReach", "NaturalFitness", "Pace", "Stamina",
-                      "Strength", "LeftFoot", "RightFoot"]),
-        ("Goalkeeping", ["AerialReach", "CommandOfArea", "Communication", "Eccentricity", "Handling", "Kicking",
-                         "OneOnOnes", "Punching", "Reflexes", "RushingOut", "Throwing"]),
-        ("Hidden", ["Consistency", "Dirtiness", "ImportantMatches", "InjuryProneness", "Versatility"]),
-    ];
+    // How the attributes are grouped on screen (shared with mass edit). Names must match layouts/*.json.
+    public static readonly (string Title, string[] Names)[] AttributeTabs = PlayerFieldGroups.AttributeTabs;
 
     private static readonly string[] VisibleAttributeTabs = ["Technical", "Mental", "Physical"];
 

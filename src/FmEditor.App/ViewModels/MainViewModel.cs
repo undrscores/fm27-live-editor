@@ -71,6 +71,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>A <see cref="PlayerEditorViewModel"/>, <see cref="StaffEditorViewModel"/> or <see cref="ClubEditorViewModel"/>.</summary>
     [ObservableProperty] private object? _editor;
 
+    // Mass edit: one panel per mode, shown on demand.
+    private MassEditViewModel? _massPlayers, _massStaff, _massClubs;
+    [ObservableProperty] private bool _showMassEdit;
+    public MassEditViewModel? MassEdit => Mode switch
+    {
+        ViewMode.Staff => _massStaff,
+        ViewMode.Clubs => _massClubs,
+        _ => _massPlayers,
+    };
+
+    [RelayCommand]
+    private void ToggleMassEdit()
+    {
+        ShowMassEdit = !ShowMassEdit;
+        MassEdit?.Refresh();
+    }
+
     // Filters
     [ObservableProperty] private string _searchText = "";
     [ObservableProperty] private string _position = AnyPosition;
@@ -138,6 +155,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 .ToList());
             if (_session != session) return;
             _allClubs = clubs;
+            CreateMassEditors();
             ApplyFilter();
             Status = $"Attached to FM27 (layout {layout.Build}). {players.Count:N0} players, {staff.Count:N0} staff and {clubs.Count:N0} clubs loaded in {sw.Elapsed.TotalSeconds:N1}s.";
         }
@@ -170,6 +188,81 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsStaffMode));
         OnPropertyChanged(nameof(IsClubsMode));
         OnPropertyChanged(nameof(ListCountText));
+        OnPropertyChanged(nameof(MassEdit));
+        MassEdit?.Refresh();
+    }
+
+    /// <summary>
+    /// Builds the three mass editors. Each acts on the list exactly as filtered on screen, remembers the originals so
+    /// per-item Revert still works, and can undo the whole operation.
+    /// </summary>
+    private void CreateMassEditors()
+    {
+        var session = _session!;
+        var layout = _layout!;
+
+        _massPlayers = new MassEditViewModel(
+            new MassEditor<Player>("players", MassFields.ForPlayers(layout),
+                () => Players.Select(r => r.Summary.Player).ToList(),
+                MassFields.Snapshot, p => p.FullName,
+                p => { _originals.Capture(p); ContractViewModel.CaptureOriginal(p.Contract); }),
+            s => Status = s, () => ReloadAsync(ViewMode.Players));
+
+        _massStaff = new MassEditViewModel(
+            new MassEditor<FmEditor.Game.Staff>("staff", MassFields.ForStaff(),
+                () => Staff.Select(r => r.Summary.Staff).ToList(),
+                MassFields.Snapshot, s => s.FullName, StaffEditorViewModel.CaptureOriginal),
+            s => Status = s, () => ReloadAsync(ViewMode.Staff));
+
+        _massClubs = new MassEditViewModel(
+            new MassEditor<ClubView>("clubs", MassFields.ForClubs(),
+                () => Clubs.Select(r => ClubView.TryOpen(session.Process, layout, r.Summary.Address)).OfType<ClubView>().ToList(),
+                MassFields.Snapshot, c => c.Name, ClubEditorViewModel.CaptureOriginal),
+            s => Status = s, () => ReloadAsync(ViewMode.Clubs));
+
+        OnPropertyChanged(nameof(MassEdit));
+    }
+
+    /// <summary>Re-reads one list after a mass edit changed values the list shows, keeping the selection.</summary>
+    private async Task ReloadAsync(ViewMode mode)
+    {
+        var session = _session;
+        var layout = _layout;
+        if (session is null || layout is null) return;
+
+        switch (mode)
+        {
+            case ViewMode.Players:
+            {
+                nint? selected = SelectedPlayer?.Summary.Player.Address;
+                var rows = await Task.Run(() => PlayerIndex.Build(session.Process, layout, session.FindPlayers(), session.VtableOf(layout.Contract.ClassName!) ?? 0)
+                    .Select(x => new PlayerRow(x, x.AgeOn(AgeReference)))
+                    .OrderByDescending(r => r.CA)
+                    .ToList());
+                if (_session != session) return;
+                _allPlayers = rows;
+                ApplyFilter();
+                SelectedPlayer = selected is null ? null : Players.FirstOrDefault(r => r.Summary.Player.Address == selected);
+                break;
+            }
+            case ViewMode.Clubs:
+            {
+                nint? selected = SelectedClub?.Summary.Address;
+                var rows = await Task.Run(() => ClubIndex.Build(session.Process, layout, session.FindClubs(), session.VtableOf(layout.ClubFinance.ClassName!) ?? 0)
+                    .Select(x => new ClubRow(x))
+                    .OrderByDescending(r => r.Summary.BaseBalance)
+                    .ToList());
+                if (_session != session) return;
+                _allClubs = rows;
+                ApplyFilter();
+                SelectedClub = selected is null ? null : Clubs.FirstOrDefault(r => r.Summary.Address == selected);
+                break;
+            }
+            default:
+                // Staff rows show nothing that a mass edit changes; just redraw the open editor.
+                Editor = SelectedStaff is null ? null : OpenStaff(SelectedStaff);
+                break;
+        }
     }
 
     partial void OnSelectedPlayerChanged(PlayerRow? value)
@@ -260,6 +353,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         Clubs = _allClubs.Where(r => Matches(r.Name, r.Nation)).ToList();
 
+        // The mass-edit panels describe "the list as filtered", so keep their previews in step.
+        _massPlayers?.Refresh();
+        _massStaff?.Refresh();
+        _massClubs?.Refresh();
+
         OnPropertyChanged(nameof(ListCountText));
     }
 
@@ -324,6 +422,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Players = [];
         Staff = [];
         Clubs = [];
+        _massPlayers = _massStaff = _massClubs = null;
+        OnPropertyChanged(nameof(MassEdit));
     }
 
     public void Dispose() => Detach();

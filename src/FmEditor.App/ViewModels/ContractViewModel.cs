@@ -11,6 +11,12 @@ public sealed partial class ContractViewModel : ObservableObject
     private static readonly string[] DateFormats = ["d/M/yyyy", "dd/MM/yyyy", "yyyy-MM-dd"];
     private static readonly Dictionary<nint, (ushort Wage, ushort Day, ushort Year)> Originals = new();
 
+    /// <summary>Remembers a contract's untouched values (used by mass edit so Revert still goes back to the true original).</summary>
+    public static void CaptureOriginal(ContractView? contract)
+    {
+        if (contract is not null && !Originals.ContainsKey(contract.Address)) Originals[contract.Address] = contract.Snapshot();
+    }
+
     private readonly ContractView _contract;
     private readonly Action<string> _status;
     private bool _refreshing;

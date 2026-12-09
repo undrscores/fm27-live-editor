@@ -26,7 +26,7 @@ public class PlayerTests
 
     private static GameLayout Layout => GameLayout.Load(GameLayout.FindLayoutFile("0.9.2562.0")!);
 
-    private static (FakeMemory Memory, Player Player) Build()
+    internal static (FakeMemory Memory, Player Player) Build()
     {
         var layout = Layout;
         var mem = new FakeMemory();

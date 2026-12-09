@@ -227,6 +227,39 @@
             </Border>
         </DataTemplate>
 
+        <!-- ===== Mass edit panel ===== -->
+        <DataTemplate DataType="{x:Type vm:MassEditViewModel}">
+            <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,10" Margin="10,0,10,8">
+                <StackPanel>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="86"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Style="{StaticResource Label}" Text="What to change"/>
+                            <ComboBox ItemsSource="{Binding FieldNames}" SelectedItem="{Binding SelectedField}" Height="28"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,6,0">
+                            <TextBlock Style="{StaticResource Label}" Text="How"/>
+                            <ComboBox ItemsSource="{Binding OperationNames}" SelectedItem="{Binding SelectedOperation}" Height="28"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Style="{StaticResource Label}" Text="Value"/>
+                            <TextBox Text="{Binding ValueText, UpdateSourceTrigger=PropertyChanged, Delay=250}"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="{Binding Preview}" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,8" FontSize="12"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource AccentButton}" Content="{Binding ApplyLabel}" Command="{Binding ApplyCommand}" Margin="0,0,8,0"/>
+                        <Button Content="Undo last mass edit" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
         <!-- ===== Club editor ===== -->
         <DataTemplate DataType="{x:Type vm:ClubEditorViewModel}">
             <StackPanel Margin="16">
@@ -362,10 +395,15 @@
                     <WrapPanel DockPanel.Dock="Top" Margin="10,4,10,6">
                         <Button Style="{StaticResource SmallButton}" Content="Wonderkids (≤19, PA 150+)" Command="{Binding WonderkidsCommand}"/>
                         <Button Style="{StaticResource SmallButton}" Content="Clear filters" Command="{Binding ClearFiltersCommand}"/>
+                        <Button Style="{StaticResource SmallButton}" Content="Mass edit…" Command="{Binding ToggleMassEditCommand}"
+                                ToolTip="Change one thing for everyone in the list below, e.g. +1 to all technical attributes of the players you filtered"/>
                         <Button Style="{StaticResource SmallButton}" Content="Export CSV" Command="{Binding ExportCsvCommand}"
                                 ToolTip="Export the players in this list, with all attributes, to a spreadsheet"
                                 Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
                     </WrapPanel>
+
+                    <ContentControl DockPanel.Dock="Top" Content="{Binding MassEdit}"
+                                    Visibility="{Binding ShowMassEdit, Converter={StaticResource Visible}}"/>
 
                     <TextBlock DockPanel.Dock="Bottom" Margin="10,4,10,8" Foreground="{StaticResource Muted}" FontSize="11" Text="{Binding ListCountText}"/>
 

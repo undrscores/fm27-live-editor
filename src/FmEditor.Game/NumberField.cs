@@ -23,5 +23,8 @@ public sealed class NumberField
 
     public int Get() => _memory.Read<short>(Address);
 
+    /// <summary>Writes the value exactly as given, without clamping (used to restore a snapshot, e.g. an "unset" -1).</summary>
+    public void SetRaw(int value) => _memory.Write(Address, (short)value);
+
     public void Set(int value) => _memory.Write(Address, (short)Math.Clamp(value, Min, Max));
 }
