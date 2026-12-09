@@ -1,0 +1,404 @@
+// Phase 1 reverse-engineering helper: find where FM27 keeps a player's attributes.
+//
+//   scan  --values 14,12,17,9,11,15,13,16,10,8,12,14,7,13 [--scale auto|1|5] [--window 64] [--top 25]
+//         Finds memory blocks containing exactly these 1–20 values in any order.
+//   peek  <address> [length]     Hex dump of memory (default 128 bytes).
+//   poke  <address> <byte>       Writes ONE byte. Use on a copy of your save!
+//
+// Global option: --pid <pid-or-name>  (default: auto-detect FM27)
+// Must run from an Administrator terminal while FM27 is running with a save loaded.
+
+using System.Diagnostics;
+using System.Globalization;
+using FmEditor.Memory;
+using FmEditor.Memory.Scanning;
+
+if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
+{
+    PrintUsage();
+    return 0;
+}
+
+var options = ParseOptions(args.Skip(1).ToArray(), out var positional);
+
+if (args[0] == "players")
+    return PlayersCommand(options);
+var process = GameLocator.Find(options.GetValueOrDefault("pid"));
+if (process is null)
+{
+    Console.Error.WriteLine("FM27 is not running (or pass --pid).");
+    return 1;
+}
+
+ProcessHandle game;
+try
+{
+    game = ProcessHandle.Open(process.Id, requestWrite: args[0] == "poke");
+}
+catch (System.ComponentModel.Win32Exception ex)
+{
+    Console.Error.WriteLine($"Could not open {process.ProcessName} (PID {process.Id}): {ex.Message}. Run from an Administrator terminal.");
+    return 1;
+}
+
+using (game)
+{
+    return args[0] switch
+    {
+        "scan" => Scan(game, options),
+        "peek" when positional.Count >= 1 => Peek(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 128),
+        "poke" when positional.Count >= 2 => Poke(game, ParseAddress(positional[0]), byte.Parse(positional[1])),
+        "rtti" when positional.Count >= 1 => RttiCommand(game, ParseAddress(positional[0])),
+        "find" when positional.Count >= 1 => FindText(game, string.Join(" ", positional)),
+        "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0"))),
+        _ => PrintUsage(),
+    };
+}
+
+static int Scan(ProcessHandle game, Dictionary<string, string> options)
+{
+    if (!options.TryGetValue("values", out var valueText))
+    {
+        Console.Error.WriteLine("scan needs --values, e.g. --values 14,12,17,9,11,15,13,16,10,8");
+        return 1;
+    }
+
+    var values = valueText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse).ToArray();
+    if (values.Length < 6)
+    {
+        Console.Error.WriteLine($"Only {values.Length} value(s) given. Use at least 10, or the scan matches almost everything.");
+        return 1;
+    }
+    int window = int.Parse(options.GetValueOrDefault("window", Math.Max(64, values.Length * 2).ToString()));
+    int top = int.Parse(options.GetValueOrDefault("top", "25"));
+    int minScore = int.Parse(options.GetValueOrDefault("min", Math.Max(1, values.Length - 1).ToString()));
+    var scales = options.GetValueOrDefault("scale", "auto") switch
+    {
+        "1" => new[] { ValueScale.Direct },
+        "5" => new[] { ValueScale.Times5 },
+        _ => new[] { ValueScale.Direct, ValueScale.Times5 },
+    };
+
+    // Players live on the heap (private memory). Mapped sections are mostly GPU/file data,
+    // so they're skipped unless --all-regions is passed.
+    bool allRegions = options.ContainsKey("all-regions");
+    var regions = game.GetWritableRegions().Where(r => allRegions || r.Type == RegionType.Private).ToList();
+    long total = regions.Sum(r => r.Size);
+    Console.WriteLine($"Scanning {regions.Count:N0} heap regions ({total / 1024 / 1024:N0} MB) for {values.Length} values, window {window} bytes, min score {minScore}, {Environment.ProcessorCount} threads...");
+
+    // Split regions into 4 MB work items so all CPU cores stay busy.
+    const int chunk = 4 * 1024 * 1024;
+    var work = new List<(nint Address, int Length, int Evaluate)>();
+    foreach (var region in regions)
+        for (long offset = 0; offset < region.Size; offset += chunk)
+        {
+            int length = (int)Math.Min(chunk + window - 1, region.Size - offset); // overlap so no window is missed
+            work.Add((region.BaseAddress + (nint)offset, length, Math.Min(chunk, length)));
+        }
+
+    var scanners = scales.Select(s => new UnorderedValueScanner(values, window, s)).ToArray();
+    var hits = new List<Candidate>();
+    long scanned = 0;
+    var sw = Stopwatch.StartNew();
+
+    using var progress = new Timer(_ =>
+    {
+        long done = Interlocked.Read(ref scanned);
+        Console.Write($"\r  {done * 100 / Math.Max(1, total),3}%  ({done / 1024 / 1024:N0} / {total / 1024 / 1024:N0} MB)   ");
+    }, null, 500, 500);
+
+    Parallel.ForEach(
+        work,
+        () => (Buffer: new byte[chunk + window], Hits: new List<Candidate>()),
+        (item, _, local) =>
+        {
+            var span = local.Buffer.AsSpan(0, item.Length);
+            if (game.TryReadBytes(item.Address, span)) // false if the game freed that memory meanwhile
+            {
+                // Read once, test both scales on the same bytes.
+                foreach (var scanner in scanners)
+                {
+                    var found = new List<WindowHit>();
+                    scanner.Scan(span, (long)item.Address, item.Evaluate, minScore, found);
+                    foreach (var h in found)
+                    {
+                        int rel = (int)(h.Offset - (long)item.Address);
+                        var bytes = span.Slice(rel, Math.Min(window, span.Length - rel));
+                        var (start, length) = scanner.TightestSpan(bytes, h.Score);
+                        local.Hits.Add(new Candidate(h.Offset + start, length, h.Score, scanner.Scale));
+                    }
+                }
+            }
+            Interlocked.Add(ref scanned, item.Evaluate);
+            return local;
+        },
+        local => { lock (hits) hits.AddRange(local.Hits); });
+
+    progress.Change(Timeout.Infinite, Timeout.Infinite);
+    Console.WriteLine($"\r  100%  done in {sw.Elapsed.TotalSeconds:N1}s, {hits.Count:N0} candidate blocks.            \n");
+
+    // Best first: most values matched, then most tightly packed (real data is dense, noise is spread out).
+    var best = hits
+        .OrderByDescending(h => h.Score)
+        .ThenBy(h => h.SpanLength)
+        .ThenBy(h => h.Address)
+        .Take(top)
+        .ToList();
+    if (best.Count == 0)
+    {
+        Console.WriteLine("No matches. Double-check the values, or try --min with a lower number (e.g. values count - 3).");
+        return 0;
+    }
+
+    Console.WriteLine($"Top {best.Count}. score = how many of your {values.Length} values were found; " +
+                      $"span = bytes they occupy (close to {values.Length} = packed bytes, ~{values.Length * 2} = 16-bit values, ~{window} = probably noise):");
+    foreach (var c in best)
+    {
+        // Show the span plus 8 bytes of context on each side.
+        const int context = 8;
+        nint from = (nint)(c.Address - context);
+        var bytes = new byte[c.SpanLength + 2 * context];
+        game.TryReadBytes(from, bytes);
+        string decoded = string.Join(" ", bytes.Select((b, i) =>
+        {
+            bool inside = i >= context && i < context + c.SpanLength;
+            int d = UnorderedValueScanner.ToDisplay(b, c.Scale);
+            string text = d == 0 ? ".." : d.ToString("00");
+            return inside ? text : text.Replace('.', '-');
+        }));
+        Console.WriteLine($"  0x{c.Address:X12}  score {c.Score,2}/{values.Length}  span {c.SpanLength,3}  scale {(c.Scale == ValueScale.Direct ? "1-20 " : "1-100")}");
+        Console.WriteLine($"      raw:     {Convert.ToHexString(bytes)}");
+        Console.WriteLine($"      as 1-20: {decoded}");
+    }
+    Console.WriteLine("  (the first and last 8 bytes on each line are surrounding context)");
+
+    Console.WriteLine("\nNext: pick the best candidate and test it with `poke` (see docs/reverse-engineering.md).");
+    return 0;
+}
+
+/// <summary>End-to-end check of FmEditor.Game: list players, optionally filtered by name, with their attributes.</summary>
+static int PlayersCommand(Dictionary<string, string> options)
+{
+    var layoutFile = FmEditor.Game.GameLayout.FindLayoutFile()
+        ?? throw new FileNotFoundException("layouts/fm27-*.json not found.");
+    var layout = FmEditor.Game.GameLayout.Load(layoutFile);
+
+    var sw = Stopwatch.StartNew();
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    Console.WriteLine($"Attached. {layout.Module} @ 0x{session.Module.BaseAddress:X}, player vtable 0x{session.PlayerVtable:X} ({sw.Elapsed.TotalSeconds:N1}s)");
+
+    sw.Restart();
+    var players = session.FindPlayers();
+    Console.WriteLine($"Found {players.Count:N0} players in {sw.Elapsed.TotalSeconds:N1}s.\n");
+
+    var filter = options.GetValueOrDefault("name");
+    var shown = players
+        .Where(p => filter is null || p.FullName.Contains(filter, StringComparison.OrdinalIgnoreCase))
+        .Take(int.Parse(options.GetValueOrDefault("top", "20")))
+        .ToList();
+
+    foreach (var p in shown)
+    {
+        Console.WriteLine($"0x{p.Address:X12}  #{p.PersonId,-8} {p.FullName,-32} born {p.DateOfBirth?.ToString("dd/MM/yyyy") ?? "?"}");
+        if (filter is null) continue;
+
+        foreach (var group in new[] { ("Attributes", p.Attributes), ("Positions", p.Positions), ("Personality (unverified)", p.Personality) })
+        {
+            var values = group.Item2.Names.Select(n => $"{n} {group.Item2.Get(n)}");
+            Console.WriteLine($"    {group.Item1}: {string.Join(", ", values)}");
+        }
+    }
+    return 0;
+}
+
+/// <summary>Finds a text in memory, as UTF-8 and as UTF-16 (Windows "wide" strings).</summary>
+static int FindText(ProcessHandle game, string text)
+{
+    var patterns = new (string Kind, byte[] Bytes)[]
+    {
+        ("utf8 ", System.Text.Encoding.UTF8.GetBytes(text)),
+        ("utf16", System.Text.Encoding.Unicode.GetBytes(text)),
+    };
+    var regions = game.GetWritableRegions().Where(r => r.Type != RegionType.Mapped).ToList();
+    var found = new List<(nint Address, string Kind)>();
+    const int chunk = 4 * 1024 * 1024;
+    int overlap = patterns.Max(p => p.Bytes.Length);
+
+    Parallel.ForEach(regions, () => new byte[chunk + overlap], (region, _, buffer) =>
+    {
+        for (long offset = 0; offset < region.Size; offset += chunk)
+        {
+            int length = (int)Math.Min(chunk + overlap, region.Size - offset);
+            var span = buffer.AsSpan(0, length);
+            if (!game.TryReadBytes(region.BaseAddress + (nint)offset, span)) continue;
+            foreach (var (kind, bytes) in patterns)
+            {
+                int pos = 0;
+                while (true)
+                {
+                    int i = span[pos..].IndexOf(bytes);
+                    if (i < 0) break;
+                    pos += i;
+                    if (pos < chunk) lock (found) found.Add((region.BaseAddress + (nint)offset + pos, kind));
+                    pos++;
+                }
+            }
+        }
+        return buffer;
+    }, _ => { });
+
+    Console.WriteLine($"{found.Count} match(es) for \"{text}\":");
+    foreach (var (address, kind) in found.OrderBy(f => f.Address).Take(200))
+    {
+        var context = new byte[48];
+        game.TryReadBytes(address - 8, context);
+        string printable = new(context.Select(b => b is >= 32 and < 127 ? (char)b : '.').ToArray());
+        Console.WriteLine($"  0x{address:X12}  {kind}  {printable}");
+    }
+    return 0;
+}
+
+static int RttiCommand(ProcessHandle game, nint address)
+{
+    var name = Rtti.GetClassName(game, address);
+    Console.WriteLine(name is null
+        ? $"0x{address:X}: no RTTI (not the start of a polymorphic C++ object)"
+        : $"0x{address:X}: {Rtti.Demangle(name)}   ({name})");
+    return 0;
+}
+
+/// <summary>
+/// Finds every 8-byte-aligned pointer to <paramref name="target"/> (or into its first
+/// <paramref name="interior"/> bytes), then walks back from each to find the owning object's class.
+/// </summary>
+static int Refs(ProcessHandle game, nint target, int interior)
+{
+    var regions = game.GetWritableRegions().Where(r => r.Type != RegionType.Mapped).ToList();
+    Console.WriteLine($"Searching {regions.Sum(r => r.Size) / 1024 / 1024:N0} MB for pointers to 0x{target:X}{(interior > 0 ? $"..+0x{interior:X}" : "")}...");
+
+    var found = new List<(nint Where, long Value)>();
+    const int chunk = 4 * 1024 * 1024;
+    Parallel.ForEach(regions, () => new byte[chunk], (region, _, buffer) =>
+    {
+        for (long offset = 0; offset < region.Size; offset += chunk)
+        {
+            int length = (int)Math.Min(chunk, region.Size - offset);
+            if (!game.TryReadBytes(region.BaseAddress + (nint)offset, buffer.AsSpan(0, length))) continue;
+            var qwords = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, long>(buffer.AsSpan(0, length & ~7));
+            for (int i = 0; i < qwords.Length; i++)
+            {
+                long v = qwords[i];
+                if (v >= target && v <= target + interior)
+                    lock (found) found.Add((region.BaseAddress + (nint)offset + i * 8, v));
+            }
+        }
+        return buffer;
+    }, _ => { });
+
+    Console.WriteLine($"{found.Count} reference(s):");
+    foreach (var (where, value) in found.OrderBy(f => f.Where).Take(100))
+    {
+        // Walk back (8-byte steps, up to 4 KB) to the nearest address that starts an RTTI object.
+        string owner = "?";
+        for (int back = 0; back <= 0x1000; back += 8)
+        {
+            var name = Rtti.GetClassName(game, where - back);
+            if (name is null) continue;
+            owner = $"{Rtti.Demangle(name)} @ 0x{where - back:X} + 0x{back:X}";
+            break;
+        }
+        string into = value == target ? "" : $" (target+0x{value - target:X})";
+        Console.WriteLine($"  0x{where:X12}{into}   owner: {owner}");
+    }
+    return 0;
+}
+
+static int Peek(ProcessHandle game, nint address, int length)
+{
+    var bytes = new byte[length];
+    if (!game.TryReadBytes(address, bytes))
+    {
+        Console.Error.WriteLine($"Could not read 0x{address:X}.");
+        return 1;
+    }
+
+    for (int row = 0; row < length; row += 16)
+    {
+        var line = bytes.AsSpan(row, Math.Min(16, length - row));
+        string hex = string.Join(" ", line.ToArray().Select(b => b.ToString("X2")));
+        string dec = string.Join(" ", line.ToArray().Select(b => b.ToString().PadLeft(3)));
+        Console.WriteLine($"0x{address + row:X12}  +{row:X3}  {hex,-47}  | {dec}");
+    }
+    return 0;
+}
+
+static int Poke(ProcessHandle game, nint address, byte value)
+{
+    var before = new byte[1];
+    if (!game.TryReadBytes(address, before))
+    {
+        Console.Error.WriteLine($"Could not read 0x{address:X}.");
+        return 1;
+    }
+    if (!game.TryWriteBytes(address, [value]))
+    {
+        Console.Error.WriteLine($"Write to 0x{address:X} failed.");
+        return 1;
+    }
+    Console.WriteLine($"0x{address:X}: {before[0]} -> {value}. To undo: poke 0x{address:X} {before[0]}");
+    return 0;
+}
+
+static nint ParseAddress(string text)
+{
+    text = text.Trim();
+    if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) text = text[2..];
+    return (nint)long.Parse(text, NumberStyles.HexNumber);
+}
+
+/// <summary>Decimal ("656") or hex with 0x prefix ("0x290").</summary>
+static int ParseNumber(string text) =>
+    text.Trim().StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? (int)ParseAddress(text) : int.Parse(text);
+
+static Dictionary<string, string> ParseOptions(string[] args, out List<string> positional)
+{
+    var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    positional = [];
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i].StartsWith("--"))
+        {
+            string name = args[i][2..];
+            // An option takes every following token up to the next --option, so
+            // "--values 3, 10, 12" (which PowerShell splits on spaces) still arrives as one list.
+            var parts = new List<string>();
+            while (i + 1 < args.Length && !args[i + 1].StartsWith("--"))
+                parts.Add(args[++i]);
+            options[name] = string.Join(",", parts);
+        }
+        else
+        {
+            positional.Add(args[i]);
+        }
+    }
+    return options;
+}
+
+static int PrintUsage()
+{
+    Console.WriteLine("""
+        FM27 memory scanner (run as Administrator, with a save loaded)
+
+          scan --values 14,12,17,9,11,15,13,16,10,8 [--scale auto|1|5] [--window 64] [--min N] [--top 25]
+          peek <hexAddress> [length]
+          poke <hexAddress> <byte>
+          rtti <hexAddress>                     C++ class of the object at an address
+          refs <hexAddress> [--interior 0x80]   who points to this address (and the owner's class)
+
+          --pid <pid-or-name>   target a specific process
+        """);
+    return 0;
+}
+
+/// <summary>A scan match: where the values start, how many bytes they span, and how well they matched.</summary>
+internal readonly record struct Candidate(long Address, int SpanLength, int Score, ValueScale Scale);

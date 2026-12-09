@@ -1,0 +1,85 @@
+{
+  "game": "FM27",
+  "build": "0.9.2562.0",
+  "store": "Game Pass",
+  "module": "game_plugin.dll",
+  "notes": [
+    "Offsets are hex strings, relative to the start of the containing object.",
+    "Players: every player is a db::ACTUAL_PLAYER (968 bytes). They're stored in big contiguous arrays.",
+    "Found via Angelica Rosa (PEC Zwolle). Attributes, positions, names and birth date are confirmed.",
+    "Attribute display ≈ raw/5 (observed: 75->15, 80->16, 100->19; most others within ±1).",
+    "Personality order is a guess based on older FM versions and still needs a live-edit test."
+  ],
+
+  "player": {
+    "class": ".?AVACTUAL_PLAYER@db@@",
+    "size": "0x3C8",
+    "fields": {
+      "team": "0x130",
+      "playingData": "0x148",
+      "personId": "0x290",
+      "firstName": "0x2D8",
+      "lastName": "0x2E0",
+      "nation": "0x2F0",
+      "personality": "0x2F8",
+      "birthCity": "0x308",
+      "dateOfBirth": "0x310",
+      "contract": "0x330"
+    }
+  },
+
+  "nameEntry": {
+    "notes": "firstName/lastName point to a name-table entry whose first field points to { int32 length; utf8 bytes }.",
+    "stringPointer": "0x0",
+    "lengthPrefix": "0x0",
+    "text": "0x4"
+  },
+
+  "date": {
+    "notes": "uint16 day-of-year (1-based), uint16 year. Example: 4E 01 DA 07 = day 334 of 2010 = 30 Nov 2010. 1/1/1900 = empty."
+  },
+
+  "personality": {
+    "verified": false,
+    "scale": 1,
+    "fields": {
+      "Adaptability": 0, "Ambition": 1, "Controversy": 2, "Loyalty": 3,
+      "Pressure": 4, "Professionalism": 5, "Sportsmanship": 6, "Temperament": 7
+    }
+  },
+
+  "playingData": {
+    "class": ".?AVPLAYING_DATA@db@@",
+    "positionsOffset": "0x8",
+    "attributesOffset": "0x17"
+  },
+
+  "positions": {
+    "scale": 1,
+    "fields": {
+      "GK": 0, "SW": 1, "DL": 2, "DC": 3, "DR": 4, "DM": 5,
+      "ML": 6, "MC": 7, "MR": 8, "AML": 9, "AMC": 10, "AMR": 11,
+      "ST": 12, "WBL": 13, "WBR": 14
+    }
+  },
+
+  "attributes": {
+    "scale": 5,
+    "hidden": ["Dirtiness", "Consistency", "ImportantMatches", "InjuryProneness", "Versatility"],
+    "goalkeeping": ["Handling", "AerialReach", "CommandOfArea", "Communication", "Kicking", "Throwing",
+                    "OneOnOnes", "Reflexes", "Eccentricity", "RushingOut", "Punching"],
+    "fields": {
+      "Crossing": 0, "Dribbling": 1, "Finishing": 2, "Heading": 3, "LongShots": 4, "Marking": 5,
+      "OffTheBall": 6, "Passing": 7, "PenaltyTaking": 8, "Tackling": 9, "Vision": 10,
+      "Handling": 11, "AerialReach": 12, "CommandOfArea": 13, "Communication": 14, "Kicking": 15,
+      "Throwing": 16, "Anticipation": 17, "Decisions": 18, "OneOnOnes": 19, "Positioning": 20,
+      "Reflexes": 21, "FirstTouch": 22, "Technique": 23, "LeftFoot": 24, "RightFoot": 25,
+      "Flair": 26, "Corners": 27, "Teamwork": 28, "WorkRate": 29, "LongThrows": 30,
+      "Eccentricity": 31, "RushingOut": 32, "Punching": 33, "Acceleration": 34, "FreeKickTaking": 35,
+      "Strength": 36, "Stamina": 37, "Pace": 38, "JumpingReach": 39, "Leadership": 40,
+      "Dirtiness": 41, "Balance": 42, "Bravery": 43, "Consistency": 44, "Aggression": 45,
+      "Agility": 46, "ImportantMatches": 47, "InjuryProneness": 48, "Versatility": 49,
+      "NaturalFitness": 50, "Determination": 51, "Composure": 52, "Concentration": 53
+    }
+  }
+}

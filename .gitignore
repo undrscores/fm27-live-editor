@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+TestResults/
+
+# Never commit game files or dumps (copyright: Sports Interactive / SEGA)
+dumps/
+*.dmp
+global-metadata.dat
+GameAssembly.dll
+il2cpp-dump/
+*.CT
