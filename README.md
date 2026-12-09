@@ -47,6 +47,9 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
    ```
 3. Click **Attach to FM27**, pick a player, and move the sliders. Reopen the player's screen in FM to see changes.
 
+## Continuous integration
+GitHub Actions builds the solution and runs the test suite on Windows for every push and pull request.
+
 ## Project layout
 ```
 src/FmEditor.Memory     Win32 process/memory access, RTTI class lookup, scanners
