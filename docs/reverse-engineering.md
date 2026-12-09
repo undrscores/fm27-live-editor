@@ -32,6 +32,29 @@ how the UI asks the engine for data.
 - Multiple inheritance: an object can contain several vtables. The RTTI CompleteObjectLocator's `offset` field
   tells you how far each one is from the real start of the object. Always use the one with offset 0.
 
+### Techniques that worked (in order of usefulness)
+1. **RTTI by name.** `objects ".?AVSOME_CLASS@db@@"` counts live objects and shows embedded vtables plus COL offsets.
+   `strings <addr>` lists an object's pointers with their class names and any FM strings (`{int32 len; utf8}`).
+2. **Statistics across all players.** `analyze` correlates every field with average attribute. That's how CA
+   (r = 0.94) and PA (≥ CA for 100% of players) were found without any known value. `analyze --equals 169 --names
+   "Angelica Rosa"` lists fields where a known value appears (that's how height was found).
+3. **Value scans + test edits** (Step 1 and 2 below), for the first foothold.
+
+### Staff (non-players)
+- `db::ACTUAL_NON_PLAYER` is abstract (it has no primary vtable). Staff are 0x240-byte objects found through their
+  embedded `db::NON_PLAYING_DATA` (55k objects), which sits at +0x8. The person part is at +0x100, with the same
+  layout as a player's person part at +0x288. Confirmed with Paolo Maldini's birth date, 26 Jun 1968.
+- The NON_PLAYING_DATA block (+0x8) holds 26 values that are mostly 1–20 ("tendencies"; byte 13 is 1–100),
+  followed by 26 staff attributes stored ×5.
+- **To map the names:** open any staff profile in FM, set "Attribute 01" to 20 in the editor, reopen the profile,
+  and note which attribute changed. Repeat for each one, or set several to distinct values at once. Then rename the
+  fields in `layouts/*.json`.
+
+### Open leads
+- `db::FULL_CONTRACT` (player +0x330), `db::CLUB_FINANCE` (club +0x150), `db::STADIUM`, `db::COMP`.
+- Personality order: change "Ambition" and see if the personality description changes.
+- Reputation labels: work out which of +0x25E/+0x260 is current vs home.
+
 ## Step 1: Find one player's attribute block (scanner)
 1. Load a save (use a **copy**). Open a player you know well and write down their **14 technical attributes**,
    in any order. Their mental and physical attributes work too.

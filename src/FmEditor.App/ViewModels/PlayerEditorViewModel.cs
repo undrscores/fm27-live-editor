@@ -59,6 +59,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
             new(_player.CurrentReputation, status, "unverified label"),
             new(_player.HomeReputation, status, "unverified label"),
             new(_player.WorldReputation, status),
+            new(_player.Height, status),
         ];
 
         var categories = AttributeTabs

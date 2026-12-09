@@ -31,6 +31,14 @@ public sealed class GameLayout
     public required IReadOnlySet<string> HiddenAttributes { get; init; }
     public required IReadOnlySet<string> GoalkeepingAttributes { get; init; }
 
+    public required ObjectLayout Staff { get; init; }
+    public required ObjectLayout NonPlayingData { get; init; }
+    public required FieldGroupLayout StaffAttributes { get; init; }
+    public required FieldGroupLayout StaffTendencies { get; init; }
+
+    /// <summary>Extra classes to locate at attach time if present (e.g. staff). Missing ones are skipped.</summary>
+    public IReadOnlyList<string> OptionalClasses => NonPlayingData.ClassName is { } c ? [c] : [];
+
     public static GameLayout Load(string path)
     {
         var root = JsonNode.Parse(File.ReadAllText(path))!;
@@ -43,6 +51,10 @@ public sealed class GameLayout
             Team = Object(root["team"]!),
             Club = Object(root["club"]!),
             Nation = Object(root["nation"]!),
+            Staff = Object(root["staff"]!),
+            NonPlayingData = Object(root["nonPlayingData"]!),
+            StaffAttributes = Group(root["staffAttributes"]!),
+            StaffTendencies = Group(root["staffTendencies"]!),
             Attributes = Group(root["attributes"]!),
             Positions = Group(root["positions"]!),
             Personality = Group(root["personality"]!),

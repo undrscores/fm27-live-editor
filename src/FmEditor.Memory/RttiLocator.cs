@@ -38,13 +38,23 @@ public sealed class RttiLocator
     {
         // 1. TypeDescriptor: { void* vftable; void* spare; char name[]; }, so the name sits at +0x10.
         var nameBytes = Encoding.ASCII.GetBytes(decoratedName + "\0");
-        int nameAt = _image.AsSpan().IndexOf(nameBytes);
-        if (nameAt < 0x10) return null;
-        int typeRva = nameAt - 0x10;
+        var span = _image.AsSpan();
+        // The name can occur more than once (e.g. inside a longer name); try each TypeDescriptor candidate.
+        for (int searchFrom = 0; ;)
+        {
+            int rel = span[searchFrom..].IndexOf(nameBytes);
+            if (rel < 0) return null;
+            int nameAt = searchFrom + rel;
+            searchFrom = nameAt + 1;
+            if (nameAt < 0x10) continue;
+            if (FindVtableForTypeRva(span, nameAt - 0x10) is { } vtable) return vtable;
+        }
+    }
 
+    private nint? FindVtableForTypeRva(ReadOnlySpan<byte> span, int typeRva)
+    {
         // 2. CompleteObjectLocator: { int sig=1; int offset; int cdOffset; int typeRva; int classRva; int selfRva; }.
         //    Look for one with offset 0 pointing at our TypeDescriptor.
-        var span = _image.AsSpan();
         for (int col = 0; col + 24 <= span.Length; col += 4)
         {
             if (BinaryPrimitives.ReadInt32LittleEndian(span[(col + 12)..]) != typeRva) continue;

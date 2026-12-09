@@ -6,23 +6,28 @@ namespace FmEditor.Game;
 /// <summary>An attached, running FM27: process handle + layout + the vtables used to find objects.</summary>
 public sealed class GameSession : IDisposable
 {
+    private readonly Dictionary<string, nint> _vtables;
+
     public ProcessHandle Process { get; }
     public GameLayout Layout { get; }
     public ModuleInfo Module { get; }
-    public nint PlayerVtable { get; }
-    public nint PlayingDataVtable { get; }
 
-    private GameSession(ProcessHandle process, GameLayout layout, ModuleInfo module, nint playerVtable, nint playingDataVtable)
+    public nint PlayerVtable => _vtables[Layout.Player.ClassName!];
+    public nint PlayingDataVtable => _vtables[Layout.PlayingData.ClassName!];
+
+    private GameSession(ProcessHandle process, GameLayout layout, ModuleInfo module, Dictionary<string, nint> vtables)
     {
         Process = process;
         Layout = layout;
         Module = module;
-        PlayerVtable = playerVtable;
-        PlayingDataVtable = playingDataVtable;
+        _vtables = vtables;
     }
 
-    /// <summary>Opens FM27 and locates the classes we need. Throws with a readable message on failure.</summary>
-    public static GameSession Attach(GameLayout layout, string? processHint = null, bool write = true)
+    /// <summary>
+    /// Opens FM27 and locates the classes we need (plus any <paramref name="extraClasses"/>).
+    /// Throws with a readable message on failure.
+    /// </summary>
+    public static GameSession Attach(GameLayout layout, string? processHint = null, bool write = true, params string[] extraClasses)
     {
         var process = GameLocator.Find(processHint)
             ?? throw new InvalidOperationException("FM27 is not running.");
@@ -34,12 +39,16 @@ public sealed class GameSession : IDisposable
                 ?? throw new InvalidOperationException($"{layout.Module} is not loaded yet. Load a save first.");
 
             var rtti = RttiLocator.Load(handle, module);
-            var playerVtable = rtti.FindVtable(layout.Player.ClassName!)
-                ?? throw new InvalidOperationException($"Could not find {layout.Player.ClassName}. Unsupported game version?");
-            var playingVtable = rtti.FindVtable(layout.PlayingData.ClassName!)
-                ?? throw new InvalidOperationException($"Could not find {layout.PlayingData.ClassName}. Unsupported game version?");
+            var vtables = new Dictionary<string, nint>();
+            string[] required = [layout.Player.ClassName!, layout.PlayingData.ClassName!];
+            foreach (var cls in required.Concat(extraClasses).Concat(layout.OptionalClasses).Distinct())
+            {
+                if (rtti.FindVtable(cls) is { } vt) vtables[cls] = vt;
+                else if (required.Contains(cls))
+                    throw new InvalidOperationException($"Could not find {cls}. Unsupported game version?");
+            }
 
-            return new GameSession(handle, layout, module, playerVtable, playingVtable);
+            return new GameSession(handle, layout, module, vtables);
         }
         catch
         {
@@ -48,16 +57,18 @@ public sealed class GameSession : IDisposable
         }
     }
 
+    public bool HasClass(string className) => _vtables.ContainsKey(className);
+
+    public nint? VtableOf(string className) => _vtables.TryGetValue(className, out var v) ? v : null;
+
     /// <summary>
-    /// Lists every player in the loaded save by scanning the heap for the ACTUAL_PLAYER vtable,
-    /// keeping only objects whose embedded PLAYING_DATA also checks out (filters stale copies).
+    /// Finds every live object of a class by scanning the heap for its primary vtable. Optionally checks that
+    /// an embedded sub-object's vtable sits at <paramref name="checkOffset"/> (filters stale copies).
     /// </summary>
-    public IReadOnlyList<Player> FindPlayers()
+    public IReadOnlyList<nint> FindObjects(nint vtable, int checkOffset = -1, nint checkVtable = 0)
     {
         var regions = Process.GetWritableRegions().Where(r => r.Type == RegionType.Private).ToList();
-        long target = PlayerVtable;
-        long playingTarget = PlayingDataVtable;
-        int playingOffset = Layout.Player["playingData"];
+        long target = vtable;
         var found = new List<nint>();
         const int chunk = 4 * 1024 * 1024;
 
@@ -74,19 +85,40 @@ public sealed class GameSession : IDisposable
                 {
                     if (qwords[i] != target) continue;
                     nint address = region.BaseAddress + (nint)offset + i * 8;
-
-                    // The embedded PLAYING_DATA must be in place, or this is not a real player.
-                    int pd = i + playingOffset / 8;
-                    bool ok = pd < qwords.Length
-                        ? qwords[pd] == playingTarget
-                        : Process.Read<long>(address + playingOffset) == playingTarget;
-                    if (ok) lock (found) found.Add(address);
+                    if (checkOffset >= 0)
+                    {
+                        int j = i + checkOffset / 8;
+                        long sub = j < qwords.Length ? qwords[j] : Process.Read<long>(address + checkOffset);
+                        if (sub != checkVtable) continue;
+                    }
+                    lock (found) found.Add(address);
                 }
             }
             return buffer;
         }, _ => { });
 
-        return found.Order().Select(a => new Player(Process, Layout, a)).ToList();
+        found.Sort();
+        return found;
+    }
+
+    /// <summary>Lists every player in the loaded save.</summary>
+    public IReadOnlyList<Player> FindPlayers() =>
+        FindObjects(PlayerVtable, Layout.Player["playingData"], PlayingDataVtable)
+            .Select(a => new Player(Process, Layout, a))
+            .ToList();
+
+    /// <summary>
+    /// Lists staff / non-players: every db::NON_PLAYING_DATA sits at a fixed offset inside its owner,
+    /// so the owner starts that many bytes earlier. Unnamed placeholder records are skipped.
+    /// </summary>
+    public IReadOnlyList<Staff> FindStaff()
+    {
+        if (Layout.NonPlayingData.ClassName is not { } cls || VtableOf(cls) is not { } vt) return [];
+        int embed = Layout.Staff["nonPlayingData"];
+        return FindObjects(vt)
+            .Select(a => new Staff(Process, Layout, a - embed))
+            .Where(s => s.LastName.Length > 0)
+            .ToList();
     }
 
     public void Dispose() => Process.Dispose();

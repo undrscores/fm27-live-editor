@@ -23,6 +23,7 @@
       "currentReputation": "0x25E",
       "homeReputation": "0x260",
       "worldReputation": "0x262",
+      "height": "0x22E",
       "currentAbility": "0x264",
       "potentialAbility": "0x266",
       "personId": "0x290",
@@ -36,6 +37,52 @@
     }
   },
 
+  "staff": {
+    "notes": "Non-players. 0x240 bytes, no own RTTI at +0; found via the embedded NON_PLAYING_DATA. Person part at +0x100 mirrors the player's at +0x288.",
+    "size": "0x240",
+    "fields": {
+      "nonPlayingData": "0x8",
+      "personId": "0x108",
+      "firstName": "0x150",
+      "lastName": "0x158",
+      "nation": "0x168",
+      "personality": "0x170",
+      "dateOfBirth": "0x188",
+      "contract": "0x1A8"
+    }
+  },
+
+  "nonPlayingData": {
+    "class": ".?AVNON_PLAYING_DATA@db@@",
+    "fields": { "attributes": "0x8" }
+  },
+
+  "staffAttributes": {
+    "verified": false,
+    "notes": "26 values stored x5 (1-100), right after the tendencies. Names not mapped yet; see docs.",
+    "scale": 5,
+    "fields": {
+      "Attribute 01": 26, "Attribute 02": 27, "Attribute 03": 28, "Attribute 04": 29, "Attribute 05": 30,
+      "Attribute 06": 31, "Attribute 07": 32, "Attribute 08": 33, "Attribute 09": 34, "Attribute 10": 35,
+      "Attribute 11": 36, "Attribute 12": 37, "Attribute 13": 38, "Attribute 14": 39, "Attribute 15": 40,
+      "Attribute 16": 41, "Attribute 17": 42, "Attribute 18": 43, "Attribute 19": 44, "Attribute 20": 45,
+      "Attribute 21": 46, "Attribute 22": 47, "Attribute 23": 48, "Attribute 24": 49, "Attribute 25": 50,
+      "Attribute 26": 51
+    }
+  },
+
+  "staffTendencies": {
+    "verified": false,
+    "notes": "First 26 bytes, mostly 1-20 stored directly. Byte 13 holds a 1-100 value and is left out until identified.",
+    "scale": 1,
+    "fields": {
+      "Tendency 01": 0, "Tendency 02": 1, "Tendency 03": 2, "Tendency 04": 3, "Tendency 05": 4,
+      "Tendency 06": 5, "Tendency 07": 6, "Tendency 08": 7, "Tendency 09": 8, "Tendency 10": 9,
+      "Tendency 11": 10, "Tendency 12": 11, "Tendency 13": 12, "Tendency 15": 14, "Tendency 16": 15,
+      "Tendency 17": 16, "Tendency 18": 17, "Tendency 19": 18, "Tendency 20": 19, "Tendency 21": 20,
+      "Tendency 22": 21, "Tendency 23": 22, "Tendency 24": 23, "Tendency 25": 24, "Tendency 26": 25
+    }
+  },
   "team": {
     "class": ".?AVTEAM@db@@",
     "fields": { "club": "0x30", "competition": "0x50", "stadium": "0x78" }

@@ -1,0 +1,82 @@
+using System.Collections.Concurrent;
+using FmEditor.Memory;
+
+namespace FmEditor.Game;
+
+/// <summary>
+/// A live view over one staff member / non-player (coach, scout, physio, director...). In memory this is a
+/// 0x240-byte object that starts 8 bytes before its embedded db::NON_PLAYING_DATA and contains the same
+/// person part as a player (names, nation, birth date) at +0x100.
+/// </summary>
+public sealed class Staff
+{
+    private readonly IMemory _memory;
+    private readonly GameLayout _layout;
+
+    public nint Address { get; }
+
+    /// <summary>26 staff attributes (stored ×5). Names are not mapped yet.</summary>
+    public FieldGroup Attributes { get; }
+
+    /// <summary>The 1–20 "tendency" values that precede the attributes. Names are not mapped yet.</summary>
+    public FieldGroup Tendencies { get; }
+
+    public Staff(IMemory memory, GameLayout layout, nint address)
+    {
+        _memory = memory;
+        _layout = layout;
+        Address = address;
+        nint block = address + layout.Staff["nonPlayingData"] + layout.NonPlayingData["attributes"];
+        Attributes = new FieldGroup(memory, block, layout.StaffAttributes);
+        Tendencies = new FieldGroup(memory, block, layout.StaffTendencies);
+    }
+
+    public int PersonId => _memory.Read<int>(Address + _layout.Staff["personId"]);
+    public string FirstName => FmText.ReadVia(_memory, Address + _layout.Staff["firstName"], hops: 2);
+    public string LastName => FmText.ReadVia(_memory, Address + _layout.Staff["lastName"], hops: 2);
+    public string FullName => $"{FirstName} {LastName}".Trim();
+
+    public override string ToString() => $"{FullName} (#{PersonId})";
+}
+
+public sealed record StaffSummary(Staff Staff, int PersonId, string Name, string Nation, DateOnly? DateOfBirth)
+{
+    public int? AgeOn(DateOnly date)
+    {
+        if (DateOfBirth is not { } dob) return null;
+        int age = date.Year - dob.Year;
+        if (date < dob.AddYears(age)) age--;
+        return age;
+    }
+}
+
+/// <summary>Builds staff rows with one read per object and cached shared strings (see <see cref="PlayerIndex"/>).</summary>
+public static class StaffIndex
+{
+    public static List<StaffSummary> Build(IMemory memory, GameLayout layout, IReadOnlyList<Staff> staff)
+    {
+        var s = layout.Staff;
+        var strings = new ConcurrentDictionary<nint, string>();
+        string Cached(nint address) => address == 0 ? "" : strings.GetOrAdd(address, a => FmText.ReadVia(memory, a, 1));
+
+        var result = new StaffSummary?[staff.Count];
+        Parallel.For(0, staff.Count, () => new byte[s.Size], (i, _, buf) =>
+        {
+            if (!memory.TryReadBytes(staff[i].Address, buf)) return buf;
+            nint Ptr(int offset) => (nint)BitConverter.ToInt64(buf, offset);
+
+            string name = $"{Cached(Ptr(s["firstName"]))} {Cached(Ptr(s["lastName"]))}".Trim();
+            nint nation = Ptr(s["nation"]);
+            string nationName = nation == 0 ? "" : Cached(nation + layout.Nation["name"]);
+
+            ushort day = BitConverter.ToUInt16(buf, s["dateOfBirth"]);
+            ushort year = BitConverter.ToUInt16(buf, s["dateOfBirth"] + 2);
+            DateOnly? dob = year is > 1900 and < 2200 && day is >= 1 and <= 366 ? new DateOnly(year, 1, 1).AddDays(day - 1) : null;
+
+            result[i] = new StaffSummary(staff[i], BitConverter.ToInt32(buf, s["personId"]), name, nationName, dob);
+            return buf;
+        }, _ => { });
+
+        return result.Where(r => r is not null && r.Name.Length > 0).ToList()!;
+    }
+}

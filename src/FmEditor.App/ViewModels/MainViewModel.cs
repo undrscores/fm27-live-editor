@@ -21,6 +21,13 @@ public sealed record PlayerRow(PlayerSummary Summary, int? Age)
     public int PersonId => Summary.PersonId;
 }
 
+public sealed record StaffRow(StaffSummary Summary, int? Age)
+{
+    public string Name => Summary.Name;
+    public string Nation => Summary.Nation;
+    public int PersonId => Summary.PersonId;
+}
+
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     public const string AnyPosition = "Any position";
@@ -28,13 +35,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private GameSession? _session;
     private GameLayout? _layout;
     private List<PlayerRow> _allPlayers = [];
+    private List<StaffRow> _allStaff = [];
     private readonly OriginalValues _originals = new();
 
     [ObservableProperty] private string _status = "Start FM27, load a save, then click Attach.";
     [ObservableProperty] private bool _isBusy;
+
+    [ObservableProperty] private bool _isStaffMode;
     [ObservableProperty] private IReadOnlyList<PlayerRow> _players = [];
     [ObservableProperty] private PlayerRow? _selectedPlayer;
-    [ObservableProperty] private PlayerEditorViewModel? _editor;
+    [ObservableProperty] private IReadOnlyList<StaffRow> _staff = [];
+    [ObservableProperty] private StaffRow? _selectedStaff;
+
+    /// <summary>Either a <see cref="PlayerEditorViewModel"/> or a <see cref="StaffEditorViewModel"/>.</summary>
+    [ObservableProperty] private object? _editor;
 
     // Filters
     [ObservableProperty] private string _searchText = "";
@@ -44,6 +58,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _minPa = "";
 
     public IReadOnlyList<string> PositionOptions { get; private set; } = [AnyPosition];
+
+    public string ListCountText => IsStaffMode
+        ? $"{Staff.Count:N0} staff · click a column header to sort"
+        : $"{Players.Count:N0} players · click a column header to sort";
 
     /// <summary>Ages are worked out against today's date; FM's in-game date may differ a little.</summary>
     private static DateOnly AgeReference => DateOnly.FromDateTime(DateTime.Today);
@@ -63,24 +81,33 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ?? throw new InvalidOperationException("No layouts/fm27-*.json found next to the app.");
             var layout = GameLayout.Load(layoutFile);
 
-            var (session, rows) = await Task.Run(() =>
+            var (session, players) = await Task.Run(() =>
             {
                 var s = GameSession.Attach(layout);
-                var summaries = PlayerIndex.Build(s.Process, layout, s.FindPlayers());
-                var list = summaries
+                var rows = PlayerIndex.Build(s.Process, layout, s.FindPlayers())
                     .Select(x => new PlayerRow(x, x.AgeOn(AgeReference)))
                     .OrderByDescending(r => r.CA)
                     .ToList();
-                return (s, list);
+                return (s, rows);
             });
 
             _session = session;
             _layout = layout;
-            _allPlayers = rows;
+            _allPlayers = players;
             PositionOptions = [AnyPosition, .. layout.Positions.Fields.OrderBy(kv => kv.Value).Select(kv => kv.Key)];
             OnPropertyChanged(nameof(PositionOptions));
             ApplyFilter();
-            Status = $"Attached to FM27 (layout {layout.Build}). {rows.Count:N0} players loaded in {sw.Elapsed.TotalSeconds:N1}s.";
+            Status = $"Attached to FM27 (layout {layout.Build}). {players.Count:N0} players loaded in {sw.Elapsed.TotalSeconds:N1}s. Loading staff...";
+
+            // Staff load in the background so the player list is usable straight away.
+            var staff = await Task.Run(() => StaffIndex.Build(session.Process, layout, session.FindStaff())
+                .Select(x => new StaffRow(x, x.AgeOn(AgeReference)))
+                .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList());
+            if (_session != session) return; // re-attached meanwhile
+            _allStaff = staff;
+            ApplyFilter();
+            Status = $"Attached to FM27 (layout {layout.Build}). {players.Count:N0} players and {staff.Count:N0} staff loaded in {sw.Elapsed.TotalSeconds:N1}s.";
         }
         catch (Exception ex)
         {
@@ -98,22 +125,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnMinCaChanged(string value) => ApplyFilter();
     partial void OnMinPaChanged(string value) => ApplyFilter();
 
+    partial void OnIsStaffModeChanged(bool value)
+    {
+        Editor = value
+            ? (SelectedStaff is null ? null : OpenStaff(SelectedStaff))
+            : (SelectedPlayer is null ? null : OpenPlayer(SelectedPlayer));
+        OnPropertyChanged(nameof(ListCountText));
+    }
+
     partial void OnSelectedPlayerChanged(PlayerRow? value)
+    {
+        if (!IsStaffMode) Editor = value is null ? null : OpenPlayer(value);
+    }
+
+    partial void OnSelectedStaffChanged(StaffRow? value)
+    {
+        if (IsStaffMode) Editor = value is null ? null : OpenStaff(value);
+    }
+
+    private object? OpenPlayer(PlayerRow row) => Open(row.Name, () => new PlayerEditorViewModel(row.Summary, _originals, s => Status = s));
+    private object? OpenStaff(StaffRow row) => Open(row.Name, () => new StaffEditorViewModel(row.Summary, s => Status = s));
+
+    private object? Open(string name, Func<object> create)
     {
         try
         {
-            Editor = value is null ? null : new PlayerEditorViewModel(value.Summary, _originals, s => Status = s);
+            return create();
         }
         catch (Exception ex)
         {
-            Editor = null;
-            Status = $"Could not open {value?.Name}: {ex.Message}. If you loaded another save, click Attach again.";
+            Status = $"Could not open {name}: {ex.Message}. If you loaded another save, click Attach again.";
+            return null;
         }
     }
 
     [RelayCommand]
     private void Wonderkids()
     {
+        IsStaffMode = false;
         SearchText = "";
         Position = AnyPosition;
         MaxAge = "19";
@@ -137,19 +186,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         int? minPa = int.TryParse(MinPa, out var p) ? p : null;
         int posIndex = Position != AnyPosition && _layout is not null && _layout.Positions.Fields.TryGetValue(Position, out var pi) ? pi : -1;
 
+        bool Matches(string name, string nation, string club = "") =>
+            text.Length == 0
+            || name.Contains(text, StringComparison.CurrentCultureIgnoreCase)
+            || club.Contains(text, StringComparison.CurrentCultureIgnoreCase)
+            || nation.Contains(text, StringComparison.CurrentCultureIgnoreCase);
+
         Players = _allPlayers.Where(r =>
-                (text.Length == 0
-                 || r.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase)
-                 || r.Club.Contains(text, StringComparison.CurrentCultureIgnoreCase)
-                 || r.Nation.Contains(text, StringComparison.CurrentCultureIgnoreCase))
+                Matches(r.Name, r.Nation, r.Club)
                 && (maxAge is null || (r.Age is { } age && age <= maxAge))
                 && (minCa is null || r.CA >= minCa)
                 && (minPa is null || r.PA >= minPa)
                 && (posIndex < 0 || r.Summary.Positions[posIndex] >= 15))
             .ToList();
+
+        Staff = _allStaff.Where(r =>
+                Matches(r.Name, r.Nation)
+                && (maxAge is null || (r.Age is { } age && age <= maxAge)))
+            .ToList();
+
+        OnPropertyChanged(nameof(ListCountText));
     }
 
-    /// <summary>Exports the currently filtered list with every attribute (1–20 scale) to CSV.</summary>
+    /// <summary>Exports the currently filtered player list with every attribute (1–20 scale) to CSV.</summary>
     [RelayCommand]
     private void ExportCsv()
     {
@@ -198,10 +257,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         Editor = null;
         SelectedPlayer = null;
+        SelectedStaff = null;
         _session?.Dispose();
         _session = null;
         _allPlayers = [];
+        _allStaff = [];
         Players = [];
+        Staff = [];
     }
 
     public void Dispose() => Detach();

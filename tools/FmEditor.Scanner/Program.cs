@@ -25,6 +25,23 @@ if (args[0] == "players")
     return PlayersCommand(options);
 if (args[0] == "analyze")
     return AnalyzeCommand(options);
+if (args[0] == "staff")
+{
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    var staff = session.FindStaff();
+    Console.WriteLine($"{staff.Count:N0} named staff.");
+    var filter = options.GetValueOrDefault("name");
+    foreach (var s in staff.Where(s => filter is null || s.FullName.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                           .Take(int.Parse(options.GetValueOrDefault("top", "15"))))
+    {
+        var raw = s.Attributes.ReadAll();
+        Console.WriteLine($"0x{s.Address:X12} {s.FullName,-28} " + string.Join(" ", raw.Select(b => ((b + 2) / 5).ToString().PadLeft(2))));
+    }
+    return 0;
+}
+if (args[0] == "objects")
+    return ObjectsCommand(positional.FirstOrDefault() ?? ".?AVACTUAL_NON_PLAYER@db@@", options);
 var process = GameLocator.Find(options.GetValueOrDefault("pid"));
 if (process is null)
 {
@@ -214,6 +231,42 @@ static int PlayersCommand(Dictionary<string, string> options)
     return 0;
 }
 
+/// <summary>Counts live objects of a class (by RTTI name) and lists the vtables inside the first one.</summary>
+static int ObjectsCommand(string className, Dictionary<string, string> options)
+{
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), false, className);
+    if (session.VtableOf(className) is not { } vt)
+    {
+        Console.WriteLine($"{className}: no primary vtable found.");
+        return 1;
+    }
+    var objects = session.FindObjects(vt);
+    Console.WriteLine($"{className}: vtable 0x{vt:X}, {objects.Count:N0} objects.");
+    if (objects.Count == 0) return 0;
+
+    // Stride between neighbours hints at the object size when they're stored in arrays.
+    var strides = objects.Zip(objects.Skip(1), (a, b) => (long)(b - a)).GroupBy(s => s).OrderByDescending(g => g.Count()).Take(3);
+    Console.WriteLine("Most common gaps between objects: " + string.Join(", ", strides.Select(g => $"0x{g.Key:X} ×{g.Count()}")));
+
+    int sample = int.Parse(options.GetValueOrDefault("sample", "1"));
+    foreach (var obj in objects.Take(sample))
+    {
+        Console.WriteLine($"\nObject 0x{obj:X}: embedded vtables (offset, class, COL offset):");
+        int from = -int.Parse(options.GetValueOrDefault("before", "0x0").Replace("0x", ""), NumberStyles.HexNumber);
+        for (int off = from; off < int.Parse(options.GetValueOrDefault("size", "0x600").Replace("0x", ""), NumberStyles.HexNumber); off += 8)
+        {
+            var name = Rtti.GetClassName(session.Process, obj + off);
+            if (name is null) continue;
+            nint v = session.Process.Read<nint>(obj + off);
+            nint col = session.Process.Read<nint>(v - 8);
+            int colOffset = session.Process.Read<int>(col + 4);
+            Console.WriteLine($"  {(off < 0 ? "-" : "+")}0x{Math.Abs(off):X3}  {Rtti.Demangle(name),-32} COL.offset=0x{colOffset:X}");
+        }
+    }
+    return 0;
+}
+
 /// <summary>
 /// Statistical field discovery across ALL players: for every 1/2/4-byte field in ACTUAL_PLAYER, report how
 /// strongly it correlates with the player's average outfield attribute (CA should be top), how it relates
@@ -288,6 +341,22 @@ static int AnalyzeCommand(Dictionary<string, string> options)
         }
         foreach (var x in pairs.OrderByDescending(x => x.Share).ThenByDescending(x => x.R).Take(8))
             Console.WriteLine($"  +0x{x.Offset:X3}  >= in {x.Share:P1}  r={x.R:F3}");
+    }
+
+    // --equals 169 --names "Angelica Rosa": offsets where that player's value is 169, with the population range.
+    if (options.TryGetValue("equals", out var equalsText))
+    {
+        long wanted = long.Parse(equalsText);
+        var who = players.First(x => x.FullName.Equals(options.GetValueOrDefault("names", "Angelica Rosa"), StringComparison.OrdinalIgnoreCase));
+        var mine = new byte[size];
+        session.Process.TryReadBytes(who.Address, mine);
+        Console.WriteLine($"\nOffsets where {who.FullName} has {wanted} (width {width}):");
+        for (int off = 0; off + width <= size; off += width == 1 ? 1 : 2)
+        {
+            if (Value(mine, off) != wanted) continue;
+            var xs = blobs.Select(b => (double)Value(b, off)).ToArray();
+            Console.WriteLine($"  +0x{off:X3}  population {xs.Min()}..{xs.Max()}  mean {xs.Average():F1}  distinct {xs.Distinct().Count()}");
+        }
     }
 
     if (options.TryGetValue("show", out var showText))
