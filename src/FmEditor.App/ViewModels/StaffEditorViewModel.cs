@@ -26,6 +26,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     public string FullName { get; }
     public string Details { get; }
     public IReadOnlyList<FieldCategoryViewModel> Categories { get; }
+    public ContractViewModel? Contract { get; }
 
     public StaffEditorViewModel(StaffSummary summary, Action<string> status)
     {
@@ -38,6 +39,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
         _original = saved;
 
         FullName = summary.Name;
+        Contract = ContractViewModel.TryCreate(_staff.Contract, status);
         Details = string.Join("  ·  ", new[]
         {
             summary.Nation,
@@ -66,6 +68,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     private void Refresh()
     {
         foreach (var f in Categories.SelectMany(c => c.Fields)) f.Refresh();
+        Contract?.Refresh();
     }
 
     [RelayCommand]
@@ -75,6 +78,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
         {
             _staff.Attributes.WriteAll(_original.Block);
             _staff.Personality.WriteAll(_original.Personality);
+            Contract?.Revert();
             Refresh();
             _status($"Reverted {FullName} to how they were when first opened.");
         }

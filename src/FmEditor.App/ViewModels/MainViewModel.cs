@@ -18,6 +18,9 @@ public sealed record PlayerRow(PlayerSummary Summary, int? Age)
     public string Positions => Summary.BestPositions;
     public int CA => Summary.CurrentAbility;
     public int PA => Summary.PotentialAbility;
+    /// <summary>Weekly wage in the base currency (GBP), for sorting and comparing across leagues.</summary>
+    public int Wage => Summary.WageBase;
+    public string Expires => Summary.ContractExpiry?.ToString("MM/yyyy") ?? "";
     public int PersonId => Summary.PersonId;
 }
 
@@ -56,6 +59,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _maxAge = "";
     [ObservableProperty] private string _minCa = "";
     [ObservableProperty] private string _minPa = "";
+    [ObservableProperty] private string _expiresBy = "";
 
     public IReadOnlyList<string> PositionOptions { get; private set; } = [AnyPosition];
 
@@ -84,7 +88,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var (session, players) = await Task.Run(() =>
             {
                 var s = GameSession.Attach(layout);
-                var rows = PlayerIndex.Build(s.Process, layout, s.FindPlayers())
+                var rows = PlayerIndex.Build(s.Process, layout, s.FindPlayers(), s.VtableOf(layout.Contract.ClassName!) ?? 0)
                     .Select(x => new PlayerRow(x, x.AgeOn(AgeReference)))
                     .OrderByDescending(r => r.CA)
                     .ToList();
@@ -124,6 +128,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnMaxAgeChanged(string value) => ApplyFilter();
     partial void OnMinCaChanged(string value) => ApplyFilter();
     partial void OnMinPaChanged(string value) => ApplyFilter();
+    partial void OnExpiresByChanged(string value) => ApplyFilter();
 
     partial void OnIsStaffModeChanged(bool value)
     {
@@ -175,7 +180,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         SearchText = "";
         Position = AnyPosition;
-        MaxAge = MinCa = MinPa = "";
+        MaxAge = MinCa = MinPa = ExpiresBy = "";
     }
 
     private void ApplyFilter()
@@ -184,6 +189,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         int? maxAge = int.TryParse(MaxAge, out var a) ? a : null;
         int? minCa = int.TryParse(MinCa, out var c) ? c : null;
         int? minPa = int.TryParse(MinPa, out var p) ? p : null;
+        int? expiresBy = int.TryParse(ExpiresBy, out var eb) ? eb : null;
         int posIndex = Position != AnyPosition && _layout is not null && _layout.Positions.Fields.TryGetValue(Position, out var pi) ? pi : -1;
 
         bool Matches(string name, string nation, string club = "") =>
@@ -197,6 +203,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 && (maxAge is null || (r.Age is { } age && age <= maxAge))
                 && (minCa is null || r.CA >= minCa)
                 && (minPa is null || r.PA >= minPa)
+                && (expiresBy is null || (r.Summary.ContractExpiry is { } exp && exp.Year <= expiresBy))
                 && (posIndex < 0 || r.Summary.Positions[posIndex] >= 15))
             .ToList();
 
@@ -230,7 +237,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var scale = _layout.Attributes.Scale;
 
         var sb = new StringBuilder();
-        sb.AppendLine(string.Join(",", new[] { "Name", "Club", "Nation", "Born", "Age", "CA", "PA", "Best positions" }
+        sb.AppendLine(string.Join(",", new[] { "Name", "Club", "Nation", "Born", "Age", "CA", "PA", "Best positions", "Wage GBP/wk", "Contract expires" }
             .Concat(attributeNames).Concat(positionNames.Select(n => "Pos " + n))));
         foreach (var r in Players)
         {
@@ -241,6 +248,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 r.Age?.ToString(CultureInfo.InvariantCulture) ?? "",
                 r.CA.ToString(CultureInfo.InvariantCulture), r.PA.ToString(CultureInfo.InvariantCulture),
                 Csv(r.Positions),
+                r.Wage.ToString(CultureInfo.InvariantCulture),
+                r.Summary.ContractExpiry?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "",
             };
             cells.AddRange(r.Summary.Attributes.Select(b => Math.Clamp((b + scale / 2) / scale, 1, 20).ToString(CultureInfo.InvariantCulture)));
             cells.AddRange(r.Summary.Positions.Select(b => b.ToString(CultureInfo.InvariantCulture)));

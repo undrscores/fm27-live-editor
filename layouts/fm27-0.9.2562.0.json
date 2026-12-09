@@ -95,9 +95,29 @@
     "fields": { "name": "0xC0", "shortName": "0xC8", "nation": "0xD8", "city": "0xF8", "finance": "0x150" }
   },
 
+  "contract": {
+    "class": ".?AVFULL_CONTRACT@db@@",
+    "size": "0x100",
+    "notes": "Wage is u16 per week in the game's BASE currency (GBP); shown to the user in the club nation's currency (wage x rate). Dates: u16 day-of-year (low 9 bits; upper bits are flags on the start dates) + u16 year; 1900 = none. Found via correlation with CA over 46,535 contracts and confirmed on Milou Lont (129 GBP x 1.164 = 150 EUR; expiry day 182 of 2028 = 30/06/2028).",
+    "fields": {
+      "team": "0x10",
+      "wage": "0x20",
+      "startDate": "0x44",
+      "expiryDay": "0x48",
+      "expiryYear": "0x4A",
+      "signedDate": "0x4C"
+    }
+  },
+
+  "currency": {
+    "class": ".?AVCURRENCY_RECORD@db@@",
+    "notes": "nation +0x100 -> CURRENCY_RECORD. rate is a float: base currency (GBP) -> this currency.",
+    "fields": { "name": "0x20", "symbol": "0x30", "rate": "0x38" }
+  },
+
   "nation": {
     "class": ".?AVNATION@db@@",
-    "fields": { "name": "0x18", "code": "0x28", "nationality": "0x30" }
+    "fields": { "name": "0x18", "code": "0x28", "nationality": "0x30", "currency": "0x100" }
   },
 
   "date": {

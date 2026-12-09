@@ -19,6 +19,11 @@ public sealed record PlayerSummary(
     /// <summary>Positions rated 15+ ("accomplished" or better), best first, e.g. "ST, AMC".</summary>
     public string BestPositions { get; init; } = "";
 
+    /// <summary>Weekly wage in the game's base currency (GBP); 0 if there is none.</summary>
+    public int WageBase { get; init; }
+
+    public DateOnly? ContractExpiry { get; init; }
+
     public int? AgeOn(DateOnly date)
     {
         if (DateOfBirth is not { } dob) return null;
@@ -34,8 +39,10 @@ public sealed record PlayerSummary(
 /// </summary>
 public static class PlayerIndex
 {
-    public static List<PlayerSummary> Build(IMemory memory, GameLayout layout, IReadOnlyList<Player> players)
+    /// <param name="contractVtable">The FULL_CONTRACT vtable (from the session); contracts of other kinds are skipped.</param>
+    public static List<PlayerSummary> Build(IMemory memory, GameLayout layout, IReadOnlyList<Player> players, nint contractVtable = 0)
     {
+        int contractBytes = layout.Contract["expiryYear"] + 2;
         var p = layout.Player;
         int size = p.Size;
         int pd = p["playingData"];
@@ -72,6 +79,22 @@ public static class PlayerIndex
             DateOnly? dob = year is > 1900 and < 2200 && day is >= 1 and <= 366
                 ? new DateOnly(year, 1, 1).AddDays(day - 1) : null;
 
+            // Contract: wage (u16, base currency) and expiry (day-of-year u16 + year u16).
+            int wage = 0;
+            DateOnly? expiry = null;
+            nint contractPtr = Ptr(p["contract"]);
+            if (contractPtr != 0)
+            {
+                Span<byte> cb = stackalloc byte[contractBytes];
+                if (memory.TryReadBytes(contractPtr, cb) && (contractVtable == 0 || BitConverter.ToInt64(cb) == contractVtable))
+                {
+                    wage = BitConverter.ToUInt16(cb[layout.Contract["wage"]..]);
+                    int eDay = BitConverter.ToUInt16(cb[layout.Contract["expiryDay"]..]) & 0x1FF;
+                    int eYear = BitConverter.ToUInt16(cb[layout.Contract["expiryYear"]..]);
+                    if (eYear is > 1900 and < 2200 && eDay is >= 1 and <= 366) expiry = new DateOnly(eYear, 1, 1).AddDays(eDay - 1);
+                }
+            }
+
             var positions = buf.AsSpan(positionsAt, positionNames.Length).ToArray();
             var best = positions
                 .Select((v, idx) => (v, idx))
@@ -92,6 +115,8 @@ public static class PlayerIndex
                 buf.AsSpan(attributesAt, attributeCount).ToArray())
             {
                 BestPositions = string.Join(", ", best),
+                WageBase = wage,
+                ContractExpiry = expiry,
             };
             return buf;
         }, _ => { });

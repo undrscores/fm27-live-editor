@@ -40,6 +40,32 @@ if (args[0] == "staff")
     }
     return 0;
 }
+if (args[0] == "contract")
+{
+    // contract --name "Milou Lont" [--staff] [--wage 233] [--expiry 30/06/2031]: prints the decoded contract,
+    // and optionally changes it through the same code the app uses (wage in the display currency).
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    bool changing = options.ContainsKey("wage") || options.ContainsKey("expiry");
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: changing);
+    string who = options.GetValueOrDefault("name") ?? "";
+    FmEditor.Game.ContractView? c = options.ContainsKey("staff")
+        ? session.FindStaff().FirstOrDefault(s => s.FullName.Equals(who, StringComparison.OrdinalIgnoreCase))?.Contract
+        : session.FindPlayers().FirstOrDefault(p => p.FullName.Equals(who, StringComparison.OrdinalIgnoreCase))?.Contract;
+    if (c is null) { Console.WriteLine($"{who}: no (standard) contract found."); return 1; }
+    if (changing)
+    {
+        Console.WriteLine($"before: wage {c.CurrencySymbol}{c.Wage:N0}/week, expires {c.Expiry:dd/MM/yyyy}");
+        if (options.TryGetValue("wage", out var newWage)) c.Wage = int.Parse(newWage);
+        if (options.TryGetValue("expiry", out var newExpiry)) c.SetExpiry(DateOnly.ParseExact(newExpiry, "d/M/yyyy", CultureInfo.InvariantCulture));
+        Console.WriteLine("after:");
+    }
+    Console.WriteLine($"{who}: wage {c.CurrencySymbol}{c.Wage:N0}/week ({c.CurrencyName}; stored £{c.BaseWage:N0} x {c.Rate:0.###}), expires {c.Expiry:dd/MM/yyyy}, contract at 0x{c.Address:X}");
+    return 0;
+}
+if (args[0] == "contractstats")
+    return ContractStatsCommand(options);
+if (args[0] == "objstats")
+    return ObjStatsCommand(positional.FirstOrDefault() ?? "", options);
 if (args[0] == "objects")
     return ObjectsCommand(positional.FirstOrDefault() ?? ".?AVACTUAL_NON_PLAYER@db@@", options);
 var process = GameLocator.Find(options.GetValueOrDefault("pid"));
@@ -228,6 +254,103 @@ static int PlayersCommand(Dictionary<string, string> options)
             Console.WriteLine($"    {group.Item1}: {string.Join(", ", values)}");
         }
     }
+    return 0;
+}
+
+/// <summary>
+/// For every player whose contract is a db::FULL_CONTRACT, correlate each contract field with the player's
+/// current ability (--by ca, default) or world reputation (--by rep). Wages should rank near the top.
+/// </summary>
+static int ContractStatsCommand(Dictionary<string, string> options)
+{
+    const string contractClass = ".?AVFULL_CONTRACT@db@@";
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), false, contractClass);
+    var contractVtable = (long)(session.VtableOf(contractClass) ?? throw new InvalidOperationException("FULL_CONTRACT not found."));
+
+    int csize = ParseNumber(options.GetValueOrDefault("size", "0x100"));
+    string by = options.GetValueOrDefault("by", "ca");
+    var xsBy = new List<double>();
+    var blobs = new List<byte[]>();
+    foreach (var p in session.FindPlayers())
+    {
+        var pb = new byte[layout.Player.Size];
+        if (!session.Process.TryReadBytes(p.Address, pb)) continue;
+        var cptr = (nint)BitConverter.ToInt64(pb, layout.Player["contract"]);
+        var cb = new byte[csize];
+        if (cptr == 0 || !session.Process.TryReadBytes(cptr, cb) || BitConverter.ToInt64(cb, 0) != contractVtable) continue;
+        blobs.Add(cb);
+        xsBy.Add(BitConverter.ToInt16(pb, layout.Player[by == "rep" ? "worldReputation" : "currentAbility"]));
+    }
+    Console.WriteLine($"{blobs.Count:N0} players with a FULL_CONTRACT; correlating each field with {(by == "rep" ? "world reputation" : "current ability")}.");
+
+    var results = new List<(int Off, int W, double R, long Min, long Max, int Distinct)>();
+    foreach (int w in options.GetValueOrDefault("width", "2,4").Split(',').Select(int.Parse))
+        for (int off = 8; off + w <= csize; off += w)
+        {
+            var ys = blobs.Select(b => w == 2 ? (double)BitConverter.ToInt16(b, off) : w == 4 ? BitConverter.ToInt32(b, off) : BitConverter.ToInt64(b, off)).ToArray();
+            double mx = xsBy.Average(), my = ys.Average(), sxy = 0, sxx = 0, syy = 0;
+            for (int i = 0; i < ys.Length; i++) { double dx = xsBy[i] - mx, dy = ys[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
+            double r = sxy / Math.Sqrt(sxx * syy);
+            if (!double.IsNaN(r)) results.Add((off, w, r, (long)ys.Min(), (long)ys.Max(), ys.Distinct().Count()));
+        }
+    foreach (var x in results.OrderByDescending(x => Math.Abs(x.R)).Take(int.Parse(options.GetValueOrDefault("top", "12"))))
+        Console.WriteLine($"  +0x{x.Off:X3} (w{x.W})  r={x.R,6:F3}  range {x.Min}..{x.Max}  distinct {x.Distinct}");
+    return 0;
+}
+
+/// <summary>
+/// Field discovery for any class by example. Takes every live object of the class, then for a reference object
+/// (--ref 0xADDR) lists each offset whose value equals one of the values you know (--find 150,650,7800), with
+/// that field's statistics over ALL objects so coincidences (e.g. a field that is always 0) stand out.
+///   objstats ".?AVFULL_CONTRACT@db@@" --size 0x100 --ref 0x2AF2A484198 --find 150,650,7800 --width 2,4,8
+/// </summary>
+static int ObjStatsCommand(string className, Dictionary<string, string> options)
+{
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), false, className);
+    if (session.VtableOf(className) is not { } vt) { Console.WriteLine($"{className}: no primary vtable found."); return 1; }
+
+    int size = ParseNumber(options.GetValueOrDefault("size", "0x100"));
+    var blobs = new List<byte[]>();
+    foreach (var address in session.FindObjects(vt))
+    {
+        var b = new byte[size];
+        if (session.Process.TryReadBytes(address, b)) blobs.Add(b);
+    }
+    Console.WriteLine($"{blobs.Count:N0} objects of {className} (size read: 0x{size:X}).");
+
+    if (options.ContainsKey("summary"))
+    {
+        // One line per 2-byte slot: how often it's non-zero, how many distinct values, min..max, and the 3 most common values.
+        int sw = int.Parse(options.GetValueOrDefault("sumwidth", "2"));
+        for (int off = 0; off + sw <= size; off += sw)
+        {
+            var xs = blobs.Select(b => sw == 1 ? (long)b[off] : sw == 2 ? BitConverter.ToUInt16(b, off) : BitConverter.ToUInt32(b, off)).ToArray();
+            var top = xs.GroupBy(x => x).OrderByDescending(g => g.Count()).Take(3).Select(g => $"{g.Key}×{g.Count() * 100 / xs.Length}%");
+            Console.WriteLine($"  +0x{off:X3}  nonzero {xs.Count(x => x != 0) * 100 / xs.Length,3}%  distinct {xs.Distinct().Count(),6}  {xs.Min()}..{xs.Max()}  top: {string.Join(" ", top)}");
+        }
+        return 0;
+    }
+
+    if (!options.TryGetValue("ref", out var refText)) return 0;
+    var reference = new byte[size];
+    if (!session.Process.TryReadBytes(ParseAddress(refText), reference)) { Console.WriteLine("Could not read --ref."); return 1; }
+
+    var finds = options.GetValueOrDefault("find", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse).ToHashSet();
+    var widths = options.GetValueOrDefault("width", "2,4").Split(',').Select(int.Parse).ToArray();
+
+    long Read(byte[] b, int off, int w) => w switch { 1 => b[off], 2 => BitConverter.ToInt16(b, off), 4 => BitConverter.ToInt32(b, off), _ => BitConverter.ToInt64(b, off) };
+
+    foreach (int w in widths)
+        for (int off = 0; off + w <= size; off += w)
+        {
+            long v = Read(reference, off, w);
+            if (!finds.Contains(v)) continue;
+            var xs = blobs.Select(b => Read(b, off, w)).ToArray();
+            double nonZero = xs.Count(x => x != 0) / (double)xs.Length;
+            Console.WriteLine($"  +0x{off:X3} (w{w}) = {v,-8} population min {xs.Min()} max {xs.Max()} mean {xs.Average():F0} distinct {xs.Distinct().Count()} nonzero {nonZero:P0}");
+        }
     return 0;
 }
 

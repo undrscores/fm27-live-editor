@@ -30,6 +30,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     public string FullName { get; }
     public string Details { get; }
     public IReadOnlyList<NumberFieldViewModel> Numbers { get; }
+    public ContractViewModel? Contract { get; }
     public IReadOnlyList<FieldCategoryViewModel> Categories { get; }
 
     public PlayerEditorViewModel(PlayerSummary summary, OriginalValues originals, Action<string> status)
@@ -51,6 +52,8 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
             $"ID {summary.PersonId}",
         };
         Details = string.Join("  ·  ", parts.Where(p => !string.IsNullOrEmpty(p)));
+
+        Contract = ContractViewModel.TryCreate(_player.Contract, status);
 
         Numbers =
         [
@@ -78,13 +81,14 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     private void Refresh()
     {
         foreach (var n in Numbers) n.Refresh();
+        Contract?.Refresh();
         foreach (var field in Categories.SelectMany(c => c.Fields)) field.Refresh();
     }
 
     [RelayCommand]
     private void Revert()
     {
-        Try(() => _originals.Restore(_player), $"Reverted {FullName} to how they were when first opened.");
+        Try(() => { _originals.Restore(_player); Contract?.Revert(); }, $"Reverted {FullName} to how they were when first opened.");
     }
 
     // ---- Quick actions -------------------------------------------------------------------------

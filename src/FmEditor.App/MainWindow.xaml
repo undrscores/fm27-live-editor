@@ -185,6 +185,8 @@
                     </ItemsControl>
                 </Border>
 
+                <ContentControl DockPanel.Dock="Top" Content="{Binding Contract}"/>
+
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <Button Style="{StaticResource SmallButton}" Content="Attributes +1" Command="{Binding AttributesUpCommand}"/>
                     <Button Style="{StaticResource SmallButton}" Content="Attributes −1" Command="{Binding AttributesDownCommand}"/>
@@ -198,6 +200,30 @@
 
                 <TabControl ItemsSource="{Binding Categories}" Style="{StaticResource FieldTabs}"/>
             </DockPanel>
+        </DataTemplate>
+
+        <!-- ===== Contract panel (used inside both editors) ===== -->
+        <DataTemplate DataType="{x:Type vm:ContractViewModel}">
+            <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Contract" FontWeight="SemiBold" Margin="4,0,0,6"/>
+                    <WrapPanel>
+                        <StackPanel Margin="4,0,16,6">
+                            <TextBlock Style="{StaticResource Label}" Text="{Binding Symbol, StringFormat=Wage per week ({0})}"/>
+                            <TextBox Width="120" Text="{Binding Wage, UpdateSourceTrigger=LostFocus}"/>
+                        </StackPanel>
+                        <StackPanel Margin="4,0,16,6">
+                            <TextBlock Style="{StaticResource Label}" Text="Expires (dd/mm/yyyy)"/>
+                            <TextBox Width="120" Text="{Binding Expiry, UpdateSourceTrigger=LostFocus}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,0,6">
+                            <Button Style="{StaticResource SmallButton}" Content="Expiry +1 year" Command="{Binding ExtendYearCommand}" Margin="0,0,6,0"/>
+                            <Button Style="{StaticResource SmallButton}" Content="Wage ×2" Command="{Binding DoubleWageCommand}" Margin="0"/>
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="{Binding Note}" TextWrapping="Wrap" Margin="4,2,0,0"/>
+                </StackPanel>
+            </Border>
         </DataTemplate>
 
         <!-- ===== Staff editor ===== -->
@@ -217,6 +243,8 @@
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}"
                                Text="Staff attributes use FM's 1–20 scale (FM shows them as words, e.g. 12–14 = Good, 19–20 = Outstanding). Authority and Determination aren't located yet. The Unmapped tab holds bytes FM doesn't show."/>
                 </Border>
+                <ContentControl DockPanel.Dock="Top" Content="{Binding Contract}"/>
+
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <Button Style="{StaticResource SmallButton}" Content="All attributes 20" Command="{Binding MaxAttributesCommand}"/>
                     <Button Style="{StaticResource SmallButton}" Content="All attributes 1" Command="{Binding MinAttributesCommand}"/>
@@ -239,7 +267,7 @@
 
         <Grid Margin="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="620"/>
+                <ColumnDefinition Width="720"/>
                 <ColumnDefinition Width="12"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -281,9 +309,13 @@
                                 <TextBlock Style="{StaticResource Label}" Text="Min CA"/>
                                 <TextBox Text="{Binding MinCa, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
                             </StackPanel>
-                            <StackPanel Width="60">
+                            <StackPanel Width="60" Margin="0,0,6,0">
                                 <TextBlock Style="{StaticResource Label}" Text="Min PA"/>
                                 <TextBox Text="{Binding MinPa, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            </StackPanel>
+                            <StackPanel Width="78" ToolTip="Only players whose contract ends in this year or earlier, e.g. 2027">
+                                <TextBlock Style="{StaticResource Label}" Text="Expires by"/>
+                                <TextBox Text="{Binding ExpiresBy, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -307,6 +339,8 @@
                                 <DataGridTextColumn Header="Pos" Binding="{Binding Positions}" Width="*"/>
                                 <DataGridTextColumn Header="CA" Binding="{Binding CA}" Width="42"/>
                                 <DataGridTextColumn Header="PA" Binding="{Binding PA}" Width="42"/>
+                                <DataGridTextColumn Header="Wage £" Binding="{Binding Wage}" Width="62"/>
+                                <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="66"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <DataGrid Style="{StaticResource List}" ItemsSource="{Binding Staff}" SelectedItem="{Binding SelectedStaff}"

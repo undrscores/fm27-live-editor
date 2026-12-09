@@ -43,6 +43,9 @@ public sealed class Staff
     }
 
     public int PersonId => _memory.Read<int>(Address + _layout.Staff["personId"]);
+
+    /// <summary>The staff member's contract, or null when they have none.</summary>
+    public ContractView? Contract => ContractView.TryOpen(_memory, _layout, FmText.Pointer(_memory, Address + _layout.Staff["contract"]));
     public string FirstName => FmText.ReadVia(_memory, Address + _layout.Staff["firstName"], hops: 2);
     public string LastName => FmText.ReadVia(_memory, Address + _layout.Staff["lastName"], hops: 2);
     public string FullName => $"{FirstName} {LastName}".Trim();
