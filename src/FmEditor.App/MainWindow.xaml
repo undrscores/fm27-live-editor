@@ -13,6 +13,7 @@
     <Window.Resources>
         <app:BoolToVisibilityConverter x:Key="Visible"/>
         <app:BoolEqualsConverter x:Key="BoolEquals"/>
+        <app:ModeEqualsConverter x:Key="ModeEquals"/>
 
         <Style x:Key="Label" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource Muted}"/>
@@ -226,6 +227,43 @@
             </Border>
         </DataTemplate>
 
+        <!-- ===== Club editor ===== -->
+        <DataTemplate DataType="{x:Type vm:ClubEditorViewModel}">
+            <StackPanel Margin="16">
+                <DockPanel Margin="0,0,0,12">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Content="Refresh" Command="{Binding RefreshCommand}" ToolTip="Re-read the balance from the game"/>
+                        <Button Content="Revert changes" Command="{Binding RevertCommand}" ToolTip="Put back the balance this club had when you first opened it"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Details}" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="14,12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="Overall balance" FontWeight="SemiBold"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
+                            <TextBlock Text="{Binding Symbol}" FontSize="22" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Width="240" FontSize="20" FontWeight="SemiBold" Text="{Binding Balance, UpdateSourceTrigger=LostFocus}"
+                                     ToolTip="Type an amount, e.g. 1500000, 1.5m or -250k, then press Tab"/>
+                        </StackPanel>
+                        <WrapPanel>
+                            <Button Style="{StaticResource SmallButton}" Content="+1M" Command="{Binding Add1MCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="+10M" Command="{Binding Add10MCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="+100M" Command="{Binding Add100MCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="Clear debt" Command="{Binding ClearDebtCommand}"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Label}" Text="{Binding Note}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap"
+                           Text="Transfer, wage and scouting budgets can't be edited yet: FM recalculates them from a source I haven't found. Changes are written to the game immediately; reopen the Finances page in FM to see them. Test on a copy of your save."/>
+            </StackPanel>
+        </DataTemplate>
+
         <!-- ===== Staff editor ===== -->
         <DataTemplate DataType="{x:Type vm:StaffEditorViewModel}">
             <DockPanel Margin="16">
@@ -277,9 +315,11 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,10,10,0">
                         <RadioButton Style="{StaticResource Segment}" Content="Players" GroupName="Mode"
-                                     IsChecked="{Binding IsStaffMode, Converter={StaticResource BoolEquals}, ConverterParameter=False}"/>
+                                     IsChecked="{Binding Mode, Converter={StaticResource ModeEquals}, ConverterParameter=Players}"/>
                         <RadioButton Style="{StaticResource Segment}" Content="Staff" GroupName="Mode"
-                                     IsChecked="{Binding IsStaffMode, Converter={StaticResource BoolEquals}, ConverterParameter=True}"/>
+                                     IsChecked="{Binding Mode, Converter={StaticResource ModeEquals}, ConverterParameter=Staff}"/>
+                        <RadioButton Style="{StaticResource Segment}" Content="Clubs" GroupName="Mode"
+                                     IsChecked="{Binding Mode, Converter={StaticResource ModeEquals}, ConverterParameter=Clubs}"/>
                     </StackPanel>
 
                     <!-- Filters -->
@@ -295,7 +335,7 @@
                             <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Width="110" Margin="0,0,6,0"
-                                    Visibility="{Binding IsStaffMode, Converter={StaticResource Visible}, ConverterParameter=Invert}">
+                                    Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
                             <TextBlock Style="{StaticResource Label}" Text="Position (15+)"/>
                             <ComboBox ItemsSource="{Binding PositionOptions}" SelectedItem="{Binding Position}" Height="28"/>
                         </StackPanel>
@@ -304,7 +344,7 @@
                             <TextBox Text="{Binding MaxAge, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="3" Orientation="Horizontal"
-                                    Visibility="{Binding IsStaffMode, Converter={StaticResource Visible}, ConverterParameter=Invert}">
+                                    Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
                             <StackPanel Width="60" Margin="0,0,6,0">
                                 <TextBlock Style="{StaticResource Label}" Text="Min CA"/>
                                 <TextBox Text="{Binding MinCa, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
@@ -324,14 +364,14 @@
                         <Button Style="{StaticResource SmallButton}" Content="Clear filters" Command="{Binding ClearFiltersCommand}"/>
                         <Button Style="{StaticResource SmallButton}" Content="Export CSV" Command="{Binding ExportCsvCommand}"
                                 ToolTip="Export the players in this list, with all attributes, to a spreadsheet"
-                                Visibility="{Binding IsStaffMode, Converter={StaticResource Visible}, ConverterParameter=Invert}"/>
+                                Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
                     </WrapPanel>
 
                     <TextBlock DockPanel.Dock="Bottom" Margin="10,4,10,8" Foreground="{StaticResource Muted}" FontSize="11" Text="{Binding ListCountText}"/>
 
                     <Grid>
                         <DataGrid Style="{StaticResource List}" ItemsSource="{Binding Players}" SelectedItem="{Binding SelectedPlayer}"
-                                  Visibility="{Binding IsStaffMode, Converter={StaticResource Visible}, ConverterParameter=Invert}">
+                                  Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
                                 <DataGridTextColumn Header="Age" Binding="{Binding Age}" Width="42"/>
@@ -350,6 +390,15 @@
                                 <DataGridTextColumn Header="Age" Binding="{Binding Age}" Width="42"/>
                                 <DataGridTextColumn Header="Nation" Binding="{Binding Nation}" Width="*"/>
                                 <DataGridTextColumn Header="ID" Binding="{Binding PersonId}" Width="70"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <DataGrid Style="{StaticResource List}" ItemsSource="{Binding Clubs}" SelectedItem="{Binding SelectedClub}"
+                                  Visibility="{Binding IsClubsMode, Converter={StaticResource Visible}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Club" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn Header="Nation" Binding="{Binding Nation}" Width="*"/>
+                                <DataGridTextColumn Header="" Binding="{Binding Currency}" Width="34"/>
+                                <DataGridTextColumn Header="Balance" Binding="{Binding Balance, StringFormat=N0}" Width="1.3*"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </Grid>

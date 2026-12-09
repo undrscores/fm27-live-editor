@@ -27,3 +27,13 @@ public sealed class BoolEqualsConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object? parameter, CultureInfo culture) =>
         value is true && bool.TryParse(parameter as string, out var expected) ? expected : Binding.DoNothing;
 }
+
+/// <summary>Two-way: a RadioButton is checked when the bound enum equals ConverterParameter (e.g. "Clubs").</summary>
+public sealed class ModeEqualsConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is not null && string.Equals(value.ToString(), parameter as string, StringComparison.Ordinal);
+
+    public object ConvertBack(object value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true && parameter is string name ? Enum.Parse(targetType, name) : Binding.DoNothing;
+}

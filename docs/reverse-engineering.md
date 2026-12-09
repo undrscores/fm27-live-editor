@@ -71,8 +71,23 @@ how the UI asks the engine for data.
 - Unnamed contract slots worth probing next: +0x24, +0x26, +0x28, +0x30, +0x38, +0x54, +0x56, +0x5A, +0x5C, +0x68.
   `objstats ".?AVFULL_CONTRACT@db@@" --summary` shows how each one is distributed.
 
+### Club finances (balance done, budgets open)
+- Clubs: 24,022 `db::CLUB` objects, 0x170 bytes apart; ~364 (the loaded leagues) have a `db::CLUB_FINANCE` at +0x150.
+  Men's and women's clubs are separate objects: the user's PEC Zwolle is the women's team, with small real numbers.
+- **Overall balance = CLUB_FINANCE +0x0C**, int32, base currency (GBP), negative = debt. Confirmed in game: writing
+  100,000 showed ~€115K (the game then moved it by −951 itself). Matched first by watching it change over days.
+- The wage budget (£3,626 = €4,221) and wage total (£4,337 = €5,049) appear in the first record of each of the four
+  blocks that CLUB_FINANCE +0x40/+0x48/+0x50/+0x58 point to (records are 0x30 bytes: `[x, 0, 985, wageBudget,
+  wageTotal, ...]`), and again in two transient copies (a BASE_DATAPOINT and a static area). **Writing marker values
+  into the block copies did not change the Finances screens**, so FM reads the budgets from somewhere else.
+- **Cautions learned:** (1) the transient copies are recycled within minutes, so never write to an address found
+  earlier without re-checking it; (2) the game advances time on its own if the user presses Continue, which changes
+  income/expenditure, so tell them not to during an experiment; (3) always back up and restore.
+- Ideas for the budgets: they may be floats, or derived (available = budget − spent) from a source the datapoint
+  system reads. `findseq --values 3626,4337` and `refs` on any candidate are the quickest ways to look.
+
 ### Open leads
-- `db::CLUB_FINANCE` (club +0x150), `db::STADIUM`, `db::COMP`.
+- `db::STADIUM`, `db::COMP`, budgets (above).
 - Personality order: change "Ambition" and see if the personality description changes.
 - Reputation labels: work out which of +0x25E/+0x260 is current vs home.
 

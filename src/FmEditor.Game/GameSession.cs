@@ -121,5 +121,9 @@ public sealed class GameSession : IDisposable
             .ToList();
     }
 
+    /// <summary>Lists every club object (24k in a full database: men's and women's clubs and national teams' clubs).</summary>
+    public IReadOnlyList<nint> FindClubs() =>
+        Layout.Club.ClassName is { } cls && VtableOf(cls) is { } vt ? FindObjects(vt) : [];
+
     public void Dispose() => Process.Dispose();
 }

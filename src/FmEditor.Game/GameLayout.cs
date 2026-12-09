@@ -27,6 +27,7 @@ public sealed class GameLayout
     public required ObjectLayout Nation { get; init; }
     public required ObjectLayout Contract { get; init; }
     public required ObjectLayout Currency { get; init; }
+    public required ObjectLayout ClubFinance { get; init; }
     public required FieldGroupLayout Attributes { get; init; }
     public required FieldGroupLayout Positions { get; init; }
     public required FieldGroupLayout Personality { get; init; }
@@ -39,7 +40,7 @@ public sealed class GameLayout
     public required FieldGroupLayout StaffTendencies { get; init; }
 
     /// <summary>Extra classes to locate at attach time if present (e.g. staff). Missing ones are skipped.</summary>
-    public IReadOnlyList<string> OptionalClasses => new[] { NonPlayingData.ClassName, Contract.ClassName }.OfType<string>().ToList();
+    public IReadOnlyList<string> OptionalClasses => new[] { NonPlayingData.ClassName, Contract.ClassName, Club.ClassName, ClubFinance.ClassName }.OfType<string>().ToList();
 
     public static GameLayout Load(string path)
     {
@@ -55,6 +56,7 @@ public sealed class GameLayout
             Nation = Object(root["nation"]!),
             Contract = Object(root["contract"]!),
             Currency = Object(root["currency"]!),
+            ClubFinance = Object(root["clubFinance"]!),
             Staff = Object(root["staff"]!),
             NonPlayingData = Object(root["nonPlayingData"]!),
             StaffAttributes = Group(root["staffAttributes"]!),

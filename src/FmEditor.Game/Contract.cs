@@ -39,18 +39,10 @@ public sealed class ContractView
         nint team = FmText.Pointer(memory, address + layout.Contract["team"]);
         nint club = team == 0 ? 0 : FmText.Pointer(memory, team + layout.Team["club"]);
         nint nation = club == 0 ? 0 : FmText.Pointer(memory, club + layout.Club["nation"]);
-        nint currency = nation == 0 ? 0 : FmText.Pointer(memory, nation + layout.Nation["currency"]);
-        if (currency == 0) return;
-
-        Span<byte> rateBytes = stackalloc byte[4];
-        if (!memory.TryReadBytes(currency + layout.Currency["rate"], rateBytes)) return;
-        float rate = BitConverter.ToSingle(rateBytes);
-        string symbol = FmText.ReadVia(memory, currency + layout.Currency["symbol"], 1);
-        if (!(rate is > 0.001f and < 100000f) || symbol.Length == 0) return;
-
-        Rate = rate;
-        CurrencySymbol = symbol;
-        CurrencyName = FmText.ReadVia(memory, currency + layout.Currency["name"], 1);
+        var currency = CurrencyInfo.FromNation(memory, layout, nation);
+        Rate = currency.Rate;
+        CurrencySymbol = currency.Symbol;
+        CurrencyName = currency.Name;
     }
 
     /// <summary>Weekly wage in the game's base currency (what is actually stored).</summary>

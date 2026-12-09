@@ -40,6 +40,23 @@ if (args[0] == "staff")
     }
     return 0;
 }
+if (args[0] == "clubs")
+{
+    // clubs [--name text] [--top 15] [--poor]: lists clubs with their balance in their own currency.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    var sw = Stopwatch.StartNew();
+    var clubs = FmEditor.Game.ClubIndex.Build(session.Process, layout, session.FindClubs(), session.VtableOf(layout.ClubFinance.ClassName!) ?? 0);
+    Console.WriteLine($"{clubs.Count:N0} clubs with finances in {sw.Elapsed.TotalSeconds:N1}s.");
+    var filter = options.GetValueOrDefault("name");
+    var ordered = clubs.Where(c => filter is null || c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase));
+    ordered = options.ContainsKey("poor") ? ordered.OrderBy(c => c.BaseBalance) : ordered.OrderByDescending(c => c.BaseBalance);
+    foreach (var c in ordered.Take(int.Parse(options.GetValueOrDefault("top", "15"))))
+        Console.WriteLine($"  {c.Name,-34} {c.Nation,-16} {c.Currency.Symbol}{c.Balance,16:N0}   (stored £{c.BaseBalance:N0})  0x{c.Address:X}");
+    return 0;
+}
+if (args[0] == "findseq")
+    return FindSeq(options.GetValueOrDefault("values") ?? "", options);
 if (args[0] == "contract")
 {
     // contract --name "Milou Lont" [--staff] [--wage 233] [--expiry 30/06/2031]: prints the decoded contract,
@@ -78,7 +95,7 @@ if (process is null)
 ProcessHandle game;
 try
 {
-    game = ProcessHandle.Open(process.Id, requestWrite: args[0] == "poke");
+    game = ProcessHandle.Open(process.Id, requestWrite: args[0] is "poke" or "writeints");
 }
 catch (System.ComponentModel.Win32Exception ex)
 {
@@ -94,6 +111,9 @@ using (game)
         "peek" when positional.Count >= 1 => Peek(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 128),
         "poke" when positional.Count >= 2 => Poke(game, ParseAddress(positional[0]), byte.Parse(positional[1])),
         "rtti" when positional.Count >= 1 => RttiCommand(game, ParseAddress(positional[0])),
+        "writeints" when positional.Count >= 1 && options.ContainsKey("values") => WriteInts(game, ParseAddress(positional[0]), options["values"]),
+        "ints" when positional.Count >= 1 => Ints(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x100,
+                        double.Parse(options.GetValueOrDefault("rate", "1.164"), CultureInfo.InvariantCulture)),
         "find" when positional.Count >= 1 => FindText(game, string.Join(" ", positional)),
         "strings" when positional.Count >= 1 => ObjectStrings(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x200),
         "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0"))),
@@ -590,6 +610,84 @@ static int ObjectStrings(ProcessHandle game, nint address, int length)
         var s = System.Text.Encoding.UTF8.GetString(b, 4, len);
         return s.All(c => !char.IsControl(c) && c != '�') ? s : null;
     }
+}
+
+/// <summary>
+/// Finds a sequence of signed 32-bit numbers (4-byte aligned) anywhere in the game's heap and prints each hit with a few
+/// numbers of context, e.g. findseq --values 3626,4337 --before 3 --after 6.
+/// </summary>
+static int FindSeq(string valuesText, Dictionary<string, string> options)
+{
+    var values = valuesText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse).ToArray();
+    if (values.Length == 0) { Console.Error.WriteLine("findseq needs --values a,b,c"); return 1; }
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    var pattern = values.SelectMany(BitConverter.GetBytes).ToArray();
+    int before = int.Parse(options.GetValueOrDefault("before", "2")), after = int.Parse(options.GetValueOrDefault("after", "4"));
+
+    var hits = new List<nint>();
+    const int chunk = 4 * 1024 * 1024;
+    Parallel.ForEach(session.Process.GetWritableRegions().Where(r => r.Type == RegionType.Private).ToList(), () => new byte[chunk + pattern.Length], (region, _, buffer) =>
+    {
+        for (long offset = 0; offset < region.Size; offset += chunk)
+        {
+            int length = (int)Math.Min(chunk + pattern.Length - 1, region.Size - offset);
+            var span = buffer.AsSpan(0, length);
+            if (!session.Process.TryReadBytes(region.BaseAddress + (nint)offset, span)) continue;
+            int pos = 0;
+            while (true)
+            {
+                int i = span[pos..].IndexOf(pattern);
+                if (i < 0) break;
+                pos += i;
+                if (pos < chunk && ((long)region.BaseAddress + offset + pos & 3) == 0)
+                    lock (hits) hits.Add(region.BaseAddress + (nint)offset + pos);
+                pos++;
+            }
+        }
+        return buffer;
+    }, _ => { });
+
+    hits.Sort();
+    Console.WriteLine($"{hits.Count} hit(s) for [{string.Join(", ", values)}]:");
+    foreach (var hit in hits.Take(40))
+    {
+        var context = new byte[(before + values.Length + after) * 4];
+        session.Process.TryReadBytes(hit - before * 4, context);
+        string text = string.Join(" ", Enumerable.Range(0, context.Length / 4).Select(i =>
+        {
+            int v = BitConverter.ToInt32(context, i * 4);
+            return i >= before && i < before + values.Length ? $"[{v}]" : v.ToString();
+        }));
+        Console.WriteLine($"  0x{hit:X12}: {text}");
+    }
+    return 0;
+}
+
+/// <summary>Writes comma-separated signed 32-bit numbers one after another, starting at an address. Prints what it replaced.</summary>
+static int WriteInts(ProcessHandle game, nint address, string valuesText)
+{
+    var values = valuesText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse).ToArray();
+    var before = new byte[values.Length * 4];
+    if (!game.TryReadBytes(address, before)) { Console.Error.WriteLine($"Could not read 0x{address:X}."); return 1; }
+    var bytes = values.SelectMany(BitConverter.GetBytes).ToArray();
+    if (!game.TryWriteBytes(address, bytes)) { Console.Error.WriteLine($"Write to 0x{address:X} failed."); return 1; }
+    Console.WriteLine($"wrote {values.Length} numbers at 0x{address:X}. Previous values: " +
+                      string.Join(",", Enumerable.Range(0, values.Length).Select(i => BitConverter.ToInt32(before, i * 4))));
+    return 0;
+}
+
+/// <summary>Prints a block as signed 32-bit numbers, each with its value times a currency rate (default: GBP to EUR).</summary>
+static int Ints(ProcessHandle game, nint address, int length, double rate)
+{
+    var bytes = new byte[length];
+    if (!game.TryReadBytes(address, bytes)) { Console.Error.WriteLine($"Could not read 0x{address:X}."); return 1; }
+    for (int off = 0; off + 4 <= length; off += 4)
+    {
+        int v = BitConverter.ToInt32(bytes, off);
+        Console.WriteLine($"  +0x{off:X3}  {v,12:N0}   x{rate} = {v * rate,14:N0}");
+    }
+    return 0;
 }
 
 static int RttiCommand(ProcessHandle game, nint address)

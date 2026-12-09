@@ -31,6 +31,17 @@ public sealed record StaffRow(StaffSummary Summary, int? Age)
     public int PersonId => Summary.PersonId;
 }
 
+public sealed record ClubRow(ClubSummary Summary)
+{
+    public string Name => Summary.Name;
+    public string Nation => Summary.Nation;
+    /// <summary>Balance in the club's own currency (what FM shows).</summary>
+    public long Balance => Summary.Balance;
+    public string Currency => Summary.Currency.Symbol;
+}
+
+public enum ViewMode { Players, Staff, Clubs }
+
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     public const string AnyPosition = "Any position";
@@ -39,18 +50,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private GameLayout? _layout;
     private List<PlayerRow> _allPlayers = [];
     private List<StaffRow> _allStaff = [];
+    private List<ClubRow> _allClubs = [];
     private readonly OriginalValues _originals = new();
 
     [ObservableProperty] private string _status = "Start FM27, load a save, then click Attach.";
     [ObservableProperty] private bool _isBusy;
 
-    [ObservableProperty] private bool _isStaffMode;
+    [ObservableProperty] private ViewMode _mode = ViewMode.Players;
+    public bool IsPlayersMode => Mode == ViewMode.Players;
+    public bool IsStaffMode => Mode == ViewMode.Staff;
+    public bool IsClubsMode => Mode == ViewMode.Clubs;
+
     [ObservableProperty] private IReadOnlyList<PlayerRow> _players = [];
     [ObservableProperty] private PlayerRow? _selectedPlayer;
     [ObservableProperty] private IReadOnlyList<StaffRow> _staff = [];
     [ObservableProperty] private StaffRow? _selectedStaff;
+    [ObservableProperty] private IReadOnlyList<ClubRow> _clubs = [];
+    [ObservableProperty] private ClubRow? _selectedClub;
 
-    /// <summary>Either a <see cref="PlayerEditorViewModel"/> or a <see cref="StaffEditorViewModel"/>.</summary>
+    /// <summary>A <see cref="PlayerEditorViewModel"/>, <see cref="StaffEditorViewModel"/> or <see cref="ClubEditorViewModel"/>.</summary>
     [ObservableProperty] private object? _editor;
 
     // Filters
@@ -63,9 +81,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<string> PositionOptions { get; private set; } = [AnyPosition];
 
-    public string ListCountText => IsStaffMode
-        ? $"{Staff.Count:N0} staff · click a column header to sort"
-        : $"{Players.Count:N0} players · click a column header to sort";
+    public string ListCountText => Mode switch
+    {
+        ViewMode.Staff => $"{Staff.Count:N0} staff · click a column header to sort",
+        ViewMode.Clubs => $"{Clubs.Count:N0} clubs · click a column header to sort",
+        _ => $"{Players.Count:N0} players · click a column header to sort",
+    };
 
     /// <summary>Ages are worked out against today's date; FM's in-game date may differ a little.</summary>
     private static DateOnly AgeReference => DateOnly.FromDateTime(DateTime.Today);
@@ -110,8 +131,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 .ToList());
             if (_session != session) return; // re-attached meanwhile
             _allStaff = staff;
+
+            var clubs = await Task.Run(() => ClubIndex.Build(session.Process, layout, session.FindClubs(), session.VtableOf(layout.ClubFinance.ClassName!) ?? 0)
+                .Select(x => new ClubRow(x))
+                .OrderByDescending(r => r.Summary.BaseBalance)
+                .ToList());
+            if (_session != session) return;
+            _allClubs = clubs;
             ApplyFilter();
-            Status = $"Attached to FM27 (layout {layout.Build}). {players.Count:N0} players and {staff.Count:N0} staff loaded in {sw.Elapsed.TotalSeconds:N1}s.";
+            Status = $"Attached to FM27 (layout {layout.Build}). {players.Count:N0} players, {staff.Count:N0} staff and {clubs.Count:N0} clubs loaded in {sw.Elapsed.TotalSeconds:N1}s.";
         }
         catch (Exception ex)
         {
@@ -130,17 +158,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnMinPaChanged(string value) => ApplyFilter();
     partial void OnExpiresByChanged(string value) => ApplyFilter();
 
-    partial void OnIsStaffModeChanged(bool value)
+    partial void OnModeChanged(ViewMode value)
     {
-        Editor = value
-            ? (SelectedStaff is null ? null : OpenStaff(SelectedStaff))
-            : (SelectedPlayer is null ? null : OpenPlayer(SelectedPlayer));
+        Editor = value switch
+        {
+            ViewMode.Staff => SelectedStaff is null ? null : OpenStaff(SelectedStaff),
+            ViewMode.Clubs => SelectedClub is null ? null : OpenClub(SelectedClub),
+            _ => SelectedPlayer is null ? null : OpenPlayer(SelectedPlayer),
+        };
+        OnPropertyChanged(nameof(IsPlayersMode));
+        OnPropertyChanged(nameof(IsStaffMode));
+        OnPropertyChanged(nameof(IsClubsMode));
         OnPropertyChanged(nameof(ListCountText));
     }
 
     partial void OnSelectedPlayerChanged(PlayerRow? value)
     {
-        if (!IsStaffMode) Editor = value is null ? null : OpenPlayer(value);
+        if (IsPlayersMode) Editor = value is null ? null : OpenPlayer(value);
     }
 
     partial void OnSelectedStaffChanged(StaffRow? value)
@@ -148,8 +182,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsStaffMode) Editor = value is null ? null : OpenStaff(value);
     }
 
+    partial void OnSelectedClubChanged(ClubRow? value)
+    {
+        if (IsClubsMode) Editor = value is null ? null : OpenClub(value);
+    }
+
     private object? OpenPlayer(PlayerRow row) => Open(row.Name, () => new PlayerEditorViewModel(row.Summary, _originals, s => Status = s));
     private object? OpenStaff(StaffRow row) => Open(row.Name, () => new StaffEditorViewModel(row.Summary, s => Status = s));
+
+    private object? OpenClub(ClubRow row) => Open(row.Name, () =>
+    {
+        var view = ClubView.TryOpen(_session!.Process, _layout!, row.Summary.Address)
+            ?? throw new InvalidOperationException("this club has no finance data");
+        return new ClubEditorViewModel(view, s => Status = s);
+    });
 
     private object? Open(string name, Func<object> create)
     {
@@ -167,7 +213,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Wonderkids()
     {
-        IsStaffMode = false;
+        Mode = ViewMode.Players;
         SearchText = "";
         Position = AnyPosition;
         MaxAge = "19";
@@ -211,6 +257,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Matches(r.Name, r.Nation)
                 && (maxAge is null || (r.Age is { } age && age <= maxAge)))
             .ToList();
+
+        Clubs = _allClubs.Where(r => Matches(r.Name, r.Nation)).ToList();
 
         OnPropertyChanged(nameof(ListCountText));
     }
@@ -267,12 +315,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Editor = null;
         SelectedPlayer = null;
         SelectedStaff = null;
+        SelectedClub = null;
         _session?.Dispose();
         _session = null;
         _allPlayers = [];
         _allStaff = [];
+        _allClubs = [];
         Players = [];
         Staff = [];
+        Clubs = [];
     }
 
     public void Dispose() => Detach();

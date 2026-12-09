@@ -1,0 +1,98 @@
+using System.Collections.Concurrent;
+using FmEditor.Memory;
+
+namespace FmEditor.Game;
+
+/// <summary>
+/// A live view over one db::CLUB's money. The balance is stored as a signed 32-bit number in the base currency (GBP)
+/// in the club's db::CLUB_FINANCE header (+0x0C) and shown in the currency of the club's nation.
+/// </summary>
+public sealed class ClubView
+{
+    private readonly IMemory _memory;
+    private readonly GameLayout _layout;
+    private readonly nint _finance;
+
+    public nint Address { get; }
+    public string Name { get; }
+    public string NationName { get; }
+    public CurrencyInfo Currency { get; }
+
+    /// <summary>Opens the club at <paramref name="address"/> if it has a finance object, else null.</summary>
+    public static ClubView? TryOpen(IMemory memory, GameLayout layout, nint address)
+    {
+        if (address == 0) return null;
+        nint finance = FmText.Pointer(memory, address + layout.Club["finance"]);
+        if (finance == 0 || Rtti.GetClassName(memory, finance) != layout.ClubFinance.ClassName) return null;
+        return new ClubView(memory, layout, address, finance);
+    }
+
+    public ClubView(IMemory memory, GameLayout layout, nint address, nint finance)
+    {
+        _memory = memory;
+        _layout = layout;
+        _finance = finance;
+        Address = address;
+        Name = FmText.ReadVia(memory, address + layout.Club["name"], 1);
+        nint nation = FmText.Pointer(memory, address + layout.Club["nation"]);
+        NationName = nation == 0 ? "" : FmText.ReadVia(memory, nation + layout.Nation["name"], 1);
+        Currency = CurrencyInfo.FromNation(memory, layout, nation);
+    }
+
+    /// <summary>The balance in the base currency (what is stored). Negative means debt.</summary>
+    public int BaseBalance
+    {
+        get => _memory.Read<int>(_finance + _layout.ClubFinance["balance"]);
+        set => _memory.Write(_finance + _layout.ClubFinance["balance"], value);
+    }
+
+    /// <summary>The balance in the club's currency (what FM shows).</summary>
+    public long Balance
+    {
+        get => (long)Math.Round(BaseBalance * Currency.Rate);
+        set => BaseBalance = (int)Math.Clamp(Math.Round(value / Currency.Rate), int.MinValue + 1, int.MaxValue);
+    }
+
+    public override string ToString() => Name;
+}
+
+public sealed record ClubSummary(nint Address, string Name, string Nation, int BaseBalance, CurrencyInfo Currency)
+{
+    public long Balance => (long)Math.Round(BaseBalance * Currency.Rate);
+}
+
+/// <summary>Builds the club list quickly: one read per club, shared strings and currencies cached by address.</summary>
+public static class ClubIndex
+{
+    public static List<ClubSummary> Build(IMemory memory, GameLayout layout, IReadOnlyList<nint> clubs, nint financeVtable = 0)
+    {
+        var strings = new ConcurrentDictionary<nint, string>();
+        var currencies = new ConcurrentDictionary<nint, CurrencyInfo>();
+        string Cached(nint address, int hops) => address == 0 ? "" : strings.GetOrAdd(address, a => FmText.ReadVia(memory, a, hops));
+
+        int size = Math.Max(layout.Club["finance"], Math.Max(layout.Club["nation"], layout.Club["name"])) + 8;
+        var result = new ClubSummary?[clubs.Count];
+        Parallel.For(0, clubs.Count, () => new byte[size], (i, _, buf) =>
+        {
+            if (!memory.TryReadBytes(clubs[i], buf)) return buf;
+            nint Ptr(int offset) => (nint)BitConverter.ToInt64(buf, offset);
+
+            nint finance = Ptr(layout.Club["finance"]);
+            if (finance == 0) return buf;
+            Span<byte> head = stackalloc byte[8 + layout.ClubFinance["balance"] + 4];
+            if (!memory.TryReadBytes(finance, head)) return buf;
+            if (financeVtable != 0 && BitConverter.ToInt64(head) != financeVtable) return buf;
+
+            string name = FmText.ReadVia(memory, clubs[i] + layout.Club["name"], 1);
+            if (name.Length == 0) return buf;
+
+            nint nation = Ptr(layout.Club["nation"]);
+            string nationName = nation == 0 ? "" : Cached(nation + layout.Nation["name"], 1);
+            var currency = nation == 0 ? CurrencyInfo.Base : currencies.GetOrAdd(nation, n => CurrencyInfo.FromNation(memory, layout, n));
+            result[i] = new ClubSummary(clubs[i], name, nationName, BitConverter.ToInt32(head[layout.ClubFinance["balance"]..]), currency);
+            return buf;
+        }, _ => { });
+
+        return result.Where(r => r is not null).ToList()!;
+    }
+}

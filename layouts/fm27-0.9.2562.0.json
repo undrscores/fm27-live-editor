@@ -91,7 +91,7 @@
 
   "club": {
     "class": ".?AVCLUB@db@@",
-    "size": "0x2E0",
+    "size": "0x170",
     "fields": { "name": "0xC0", "shortName": "0xC8", "nation": "0xD8", "city": "0xF8", "finance": "0x150" }
   },
 
@@ -113,6 +113,12 @@
     "class": ".?AVCURRENCY_RECORD@db@@",
     "notes": "nation +0x100 -> CURRENCY_RECORD. rate is a float: base currency (GBP) -> this currency.",
     "fields": { "name": "0x20", "symbol": "0x30", "rate": "0x38" }
+  },
+
+  "clubFinance": {
+    "class": ".?AVCLUB_FINANCE@db@@",
+    "notes": "club +0x150 -> CLUB_FINANCE. Header +0x0C = overall balance, int32 in the base currency (GBP); negative = debt. Confirmed by live edit (100,000 shown as ~EUR 115K). Club objects are 0x170 bytes apart (24,022 of them: men's and women's). Wage budget/total (3626/4337 GBP on the PEC Zwolle women's team) also appear in the records the four pointers at +0x40..+0x58 lead to, but changing those copies did not change the Finances screens; the real source of the transfer/wage/scouting budgets is not found yet.",
+    "fields": { "balance": "0xC" }
   },
 
   "nation": {
