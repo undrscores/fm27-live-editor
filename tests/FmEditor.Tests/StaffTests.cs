@@ -29,7 +29,6 @@ public class StaffTests
     [Theory]
     [InlineData("Goalkeeping", 10)]
     [InlineData("TacticalKnowledge", 32)]
-    [InlineData("WorkingWithYoungsters", 90)]
     [InlineData("Possession", 81)]
     [InlineData("Attacking", 54)]
     [InlineData("Fitness", 34)]
@@ -40,6 +39,17 @@ public class StaffTests
     public void Reads_named_attributes_at_the_decoded_positions(string name, int raw)
     {
         Assert.Equal(raw, Build().Attributes.GetRaw(name));
+    }
+
+    [Fact]
+    public void Authority_and_working_with_youngsters_live_in_the_tendency_bytes()
+    {
+        // Found by live edit: writing 7 / 6 into these bytes changed FM's words to Competent / Reasonable.
+        var staff = Build();
+        Assert.Equal(18, staff.Tendencies.GetRaw("Authority"));
+        Assert.Equal(18, staff.Tendencies.GetRaw("WorkingWithYoungsters"));
+        Assert.DoesNotContain("Authority", staff.Attributes.Names);
+        Assert.DoesNotContain("WorkingWithYoungsters", staff.Attributes.Names);
     }
 
     [Fact]

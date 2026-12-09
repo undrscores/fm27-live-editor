@@ -11,7 +11,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     private static readonly (string Title, string[] Names)[] Tabs =
     [
         ("Coaching", ["Attacking", "Defending", "Fitness", "Goalkeeping", "Possession", "SetPieces", "Tactical", "Technical", "WorkingWithYoungsters"]),
-        ("Mental", ["Adaptability", "Motivating", "PeopleManagement"]),
+        ("Mental", ["Adaptability", "Authority", "Motivating", "PeopleManagement"]),
         ("Knowledge", ["JudgingPlayerAbility", "JudgingPlayerPotential", "JudgingStaffAbility", "Negotiating", "TacticalKnowledge"]),
         ("Scouting", ["AnalysingData"]),
         ("Medical", ["Physiotherapy", "SportsScience"]),
@@ -45,19 +45,22 @@ public sealed partial class StaffEditorViewModel : ObservableObject
             $"ID {summary.PersonId}",
         }.Where(s => !string.IsNullOrEmpty(s)));
 
-        FieldViewModel Attr(string name) => name == "Adaptability"
-            ? new FieldViewModel(_staff.Personality, name, status)
-            : new FieldViewModel(_staff.Attributes, name, status);
-
         var categories = Tabs
-            .Select(t => new FieldCategoryViewModel(t.Title, t.Names.Select(Attr).ToList()))
+            .Select(t => new FieldCategoryViewModel(t.Title, t.Names.Select(n => new FieldViewModel(GroupFor(n), n, status)).ToList()))
             .ToList();
         categories.Add(new("Personality", _staff.Personality.Names.Select(n => new FieldViewModel(_staff.Personality, n, status)).ToList()));
         categories.Add(new("Unmapped", _staff.Attributes.Names.Where(n => n.StartsWith("Unknown"))
             .Select(n => new FieldViewModel(_staff.Attributes, n, status))
-            .Concat(_staff.Tendencies.Names.Select(n => new FieldViewModel(_staff.Tendencies, n, status))).ToList()));
+            .Concat(_staff.Tendencies.Names.Where(n => n.StartsWith("Tendency")).Select(n => new FieldViewModel(_staff.Tendencies, n, status)))
+            .ToList()));
         Categories = categories;
     }
+
+    /// <summary>Which stored block an attribute lives in: personality (Adaptability), tendency bytes (Authority, Working With Youngsters) or the attribute block.</summary>
+    private FieldGroup GroupFor(string name) =>
+        _staff.Personality.Layout.Fields.ContainsKey(name) ? _staff.Personality
+        : _staff.Tendencies.Layout.Fields.ContainsKey(name) ? _staff.Tendencies
+        : _staff.Attributes;
 
     [RelayCommand]
     private void Refresh()
@@ -93,7 +96,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
         try
         {
             foreach (var name in Tabs.SelectMany(t => t.Names).Where(n => n != "Adaptability"))
-                _staff.Attributes.Set(name, value);
+                GroupFor(name).Set(name, value);
             Refresh();
             _status(done);
         }

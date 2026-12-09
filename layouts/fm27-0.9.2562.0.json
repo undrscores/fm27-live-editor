@@ -67,7 +67,7 @@
       "Motivating": 31, "Physiotherapy": 32, "TacticalKnowledge": 33, "Attacking": 34, "Defending": 35,
       "Fitness": 36, "Possession": 37, "Technical": 38, "Tactical": 39,
       "Unknown40": 40, "Unknown41": 41, "Unknown42": 42, "Unknown43": 43,
-      "AnalysingData": 44, "Unknown45": 45, "WorkingWithYoungsters": 46, "SportsScience": 47,
+      "AnalysingData": 44, "Unknown45": 45, "Unknown46": 46, "SportsScience": 47,
       "Unknown48": 48, "Negotiating": 49, "JudgingStaffAbility": 50, "SetPieces": 51
     }
   },
@@ -79,7 +79,7 @@
     "fields": {
       "Tendency 01": 0, "Tendency 02": 1, "Tendency 03": 2, "Tendency 04": 3, "Tendency 05": 4,
       "Tendency 06": 5, "Tendency 07": 6, "Tendency 08": 7, "Tendency 09": 8, "Tendency 10": 9,
-      "Tendency 11": 10, "Tendency 12": 11, "Tendency 13": 12, "Tendency 15": 14, "Tendency 16": 15,
+      "Tendency 11": 10, "Tendency 12": 11, "WorkingWithYoungsters": 12, "Tendency 15": 14, "Authority": 15,
       "Tendency 17": 16, "Tendency 18": 17, "Tendency 19": 18, "Tendency 20": 19, "Tendency 21": 20,
       "Tendency 22": 21, "Tendency 23": 22, "Tendency 24": 23, "Tendency 25": 24, "Tendency 26": 25
     }
