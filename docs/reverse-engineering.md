@@ -96,7 +96,7 @@ how the UI asks the engine for data.
    in any order. Their mental and physical attributes work too.
 2. From an **Administrator** terminal:
    ```powershell
-   cd C:\Users\jremover\projects\fm27-live-editor
+   cd <the folder you cloned this repo into>
    dotnet run --project tools/FmEditor.Scanner -- scan --values 14,12,17,9,11,15,13,16,10,8,12,14,7,13
    ```
    The scanner looks for a small block of memory (64 bytes by default) that contains **exactly these values in any order**,

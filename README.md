@@ -20,7 +20,7 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Ability | **Current / Potential Ability** (CA/PA) | ✅ |
 | Reputation | Three reputation values (0–10000) | ✅ (current/home labels unverified) |
 | Height | Height in cm | ✅ |
-| Personality | All 8 traits for players and staff, each with a plain-English hint; five one-click presets (Model professional, Loyal servant, Driven winner, Balanced, Troublemaker); trait fields in mass edit. FM's own label ("Fairly Ambitious") is computed by the game from these numbers | ✅ Adaptability and Ambition confirmed in game; the other six follow the same alphabetical order |
+| Personality | All 8 traits for players and staff (storage order confirmed in game), each with a plain-English hint. Players show an **estimated FM label** and a **Set personality type** dropdown for the 39 labels, built from the published label rules (FMScout guide) with the Determination or Leadership each label needs. Six labels were confirmed against the game; the rest are still being checked, and a few (Born Leader, Devoted) may be shown as a neighbouring label | ✅ / 🔶 labels being verified |
 | Quick actions | Attributes ±1, PA 200, CA = PA, ideal hidden attributes | ✅ |
 | Undo | Exact per-session revert of every player/staff you opened | ✅ |
 | Staff | ~55k staff: list, search, edit 21 of 22 attributes (Coaching / Mental / Knowledge / Scouting / Medical tabs) and personality | ✅ Determination not located yet |
@@ -41,7 +41,7 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 1. Start FM27 and load a save.
 2. Build and start the editor (a UAC prompt appears):
    ```powershell
-   cd C:\Users\jremover\projects\fm27-live-editor
+   cd <the folder you cloned this repo into>
    dotnet build -c Release
    .\src\FmEditor.App\bin\Release\net8.0-windows\FmEditor.exe
    ```
@@ -64,3 +64,7 @@ docs/                   Reverse-engineering guide: how everything was found, and
 The most valuable help is **mapping more fields**: staff attribute names, personality order, contracts, finances
 and injuries. `docs/reverse-engineering.md` explains the techniques: value scans, RTTI, statistics across all
 players, and test edits. When FM updates, a new `layouts/fm27-<build>.json` is usually all that's needed.
+
+## License
+Released under the **GNU General Public License v3.0**. See [LICENSE](LICENSE). Forks must stay open source.
+This project is not affiliated with Sports Interactive or SEGA; "Football Manager" is their trademark.
