@@ -46,9 +46,15 @@ how the UI asks the engine for data.
   layout as a player's person part at +0x288. Confirmed with Paolo Maldini's birth date, 26 Jun 1968.
 - The NON_PLAYING_DATA block (+0x8) holds 26 values that are mostly 1–20 ("tendencies"; byte 13 is 1–100),
   followed by 26 staff attributes stored ×5.
-- **To map the names:** open any staff profile in FM, set "Attribute 01" to 20 in the editor, reopen the profile,
-  and note which attribute changed. Repeat for each one, or set several to distinct values at once. Then rename the
-  fields in `layouts/*.json`.
+- **How the names were mapped** (two screenshot rounds, on Milou Lont): FM shows staff attributes as *words*
+  (Unsuited < Reasonable < Competent < Average < Good < Very Good < Outstanding), so numbers can't be read directly.
+  1. Round 1: write 7 well-separated levels (raw 5, 32, 36, 55, 65, 85, 95) cyclically over the 26 bytes. Each
+     attribute's word then identifies which *group* of slots it is in.
+  2. Compare "before" and "after" words and the original byte values to pick the slot inside each group.
+  3. Round 2: write a tiny pattern for the few that stay ambiguous (two candidate slots each).
+  Result: 19 of the 26 bytes are named. The other 7 never appear in the UI. Adaptability is in the personality
+  block (+0x170); Authority and Determination are somewhere else (candidate: the 26 tendency bytes).
+  The same word-encoding trick works for any attribute FM shows as text.
 
 ### Open leads
 - `db::FULL_CONTRACT` (player +0x330), `db::CLUB_FINANCE` (club +0x150), `db::STADIUM`, `db::COMP`.

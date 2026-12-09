@@ -58,16 +58,17 @@
   },
 
   "staffAttributes": {
-    "verified": false,
-    "notes": "26 values stored x5 (1-100), right after the tendencies. Names not mapped yet; see docs.",
+    "verified": "decoded 2026-12-09 on Milou Lont by before/after word readings (two rounds); 7 bytes never shown in the UI",
+    "notes": "26 values stored x5 (1-100), after the 26 tendency bytes. Offsets are from the start of the NON_PLAYING_DATA block data. Authority and Determination are NOT here. Adaptability is in the staff personality block.",
     "scale": 5,
     "fields": {
-      "Attribute 01": 26, "Attribute 02": 27, "Attribute 03": 28, "Attribute 04": 29, "Attribute 05": 30,
-      "Attribute 06": 31, "Attribute 07": 32, "Attribute 08": 33, "Attribute 09": 34, "Attribute 10": 35,
-      "Attribute 11": 36, "Attribute 12": 37, "Attribute 13": 38, "Attribute 14": 39, "Attribute 15": 40,
-      "Attribute 16": 41, "Attribute 17": 42, "Attribute 18": 43, "Attribute 19": 44, "Attribute 20": 45,
-      "Attribute 21": 46, "Attribute 22": 47, "Attribute 23": 48, "Attribute 24": 49, "Attribute 25": 50,
-      "Attribute 26": 51
+      "Unknown26": 26,
+      "Goalkeeping": 27, "JudgingPlayerAbility": 28, "JudgingPlayerPotential": 29, "PeopleManagement": 30,
+      "Motivating": 31, "Physiotherapy": 32, "TacticalKnowledge": 33, "Attacking": 34, "Defending": 35,
+      "Fitness": 36, "Possession": 37, "Technical": 38, "Tactical": 39,
+      "Unknown40": 40, "Unknown41": 41, "Unknown42": 42, "Unknown43": 43,
+      "AnalysingData": 44, "Unknown45": 45, "WorkingWithYoungsters": 46, "SportsScience": 47,
+      "Unknown48": 48, "Negotiating": 49, "JudgingStaffAbility": 50, "SetPieces": 51
     }
   },
 

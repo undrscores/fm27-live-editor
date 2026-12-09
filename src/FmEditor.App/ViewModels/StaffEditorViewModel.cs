@@ -4,13 +4,24 @@ using FmEditor.Game;
 
 namespace FmEditor.App.ViewModels;
 
-/// <summary>The right-hand editor for one staff member. Attribute names are not mapped yet, so values are numbered.</summary>
+/// <summary>The right-hand editor for one staff member.</summary>
 public sealed partial class StaffEditorViewModel : ObservableObject
 {
+    /// <summary>Tabs as FM shows them. "Adaptability" lives in the personality block, the rest in the attribute block.</summary>
+    private static readonly (string Title, string[] Names)[] Tabs =
+    [
+        ("Coaching", ["Attacking", "Defending", "Fitness", "Goalkeeping", "Possession", "SetPieces", "Tactical", "Technical", "WorkingWithYoungsters"]),
+        ("Mental", ["Adaptability", "Motivating", "PeopleManagement"]),
+        ("Knowledge", ["JudgingPlayerAbility", "JudgingPlayerPotential", "JudgingStaffAbility", "Negotiating", "TacticalKnowledge"]),
+        ("Scouting", ["AnalysingData"]),
+        ("Medical", ["Physiotherapy", "SportsScience"]),
+    ];
+
+    private static readonly Dictionary<nint, (byte[] Block, byte[] Personality)> Originals = new();
+
     private readonly Staff _staff;
     private readonly Action<string> _status;
-    private readonly byte[] _original;
-    private static readonly Dictionary<nint, byte[]> Originals = new();
+    private readonly (byte[] Block, byte[] Personality) _original;
 
     public string FullName { get; }
     public string Details { get; }
@@ -23,7 +34,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
 
         // Attributes.ReadAll covers the whole block (tendencies + attributes), so one snapshot restores both.
         if (!Originals.TryGetValue(_staff.Address, out var saved))
-            Originals[_staff.Address] = saved = _staff.Attributes.ReadAll();
+            Originals[_staff.Address] = saved = (_staff.Attributes.ReadAll(), _staff.Personality.ReadAll());
         _original = saved;
 
         FullName = summary.Name;
@@ -34,11 +45,18 @@ public sealed partial class StaffEditorViewModel : ObservableObject
             $"ID {summary.PersonId}",
         }.Where(s => !string.IsNullOrEmpty(s)));
 
-        Categories =
-        [
-            new("Attributes (unmapped)", _staff.Attributes.Names.Select(n => new FieldViewModel(_staff.Attributes, n, status)).ToList()),
-            new("Tendencies (unmapped)", _staff.Tendencies.Names.Select(n => new FieldViewModel(_staff.Tendencies, n, status)).ToList()),
-        ];
+        FieldViewModel Attr(string name) => name == "Adaptability"
+            ? new FieldViewModel(_staff.Personality, name, status)
+            : new FieldViewModel(_staff.Attributes, name, status);
+
+        var categories = Tabs
+            .Select(t => new FieldCategoryViewModel(t.Title, t.Names.Select(Attr).ToList()))
+            .ToList();
+        categories.Add(new("Personality", _staff.Personality.Names.Select(n => new FieldViewModel(_staff.Personality, n, status)).ToList()));
+        categories.Add(new("Unmapped", _staff.Attributes.Names.Where(n => n.StartsWith("Unknown"))
+            .Select(n => new FieldViewModel(_staff.Attributes, n, status))
+            .Concat(_staff.Tendencies.Names.Select(n => new FieldViewModel(_staff.Tendencies, n, status))).ToList()));
+        Categories = categories;
     }
 
     [RelayCommand]
@@ -52,7 +70,8 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     {
         try
         {
-            _staff.Attributes.WriteAll(_original);
+            _staff.Attributes.WriteAll(_original.Block);
+            _staff.Personality.WriteAll(_original.Personality);
             Refresh();
             _status($"Reverted {FullName} to how they were when first opened.");
         }
@@ -63,13 +82,20 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void MaxAttributes()
+    private void MaxAttributes() => SetNamed(20, $"{FullName}: all staff attributes set to 20.");
+
+    [RelayCommand]
+    private void MinAttributes() => SetNamed(1, $"{FullName}: all staff attributes set to 1.");
+
+    /// <summary>Sets every attribute that has a name (not the unmapped bytes, not personality).</summary>
+    private void SetNamed(int value, string done)
     {
         try
         {
-            foreach (var name in _staff.Attributes.Names) _staff.Attributes.Set(name, 20);
+            foreach (var name in Tabs.SelectMany(t => t.Names).Where(n => n != "Adaptability"))
+                _staff.Attributes.Set(name, value);
             Refresh();
-            _status($"{FullName}: all staff attributes set to 20.");
+            _status(done);
         }
         catch (Exception ex)
         {

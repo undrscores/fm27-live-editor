@@ -15,11 +15,21 @@ public sealed class Staff
 
     public nint Address { get; }
 
-    /// <summary>26 staff attributes (stored ×5). Names are not mapped yet.</summary>
+    /// <summary>
+    /// 26 staff attributes (stored ×5). 19 are named; the rest never appear in FM's UI.
+    /// This group starts at the same address as <see cref="Tendencies"/> and spans both blocks (52 bytes),
+    /// so <c>Attributes.ReadAll()</c> is a complete snapshot of the staff's rated values.
+    /// </summary>
     public FieldGroup Attributes { get; }
 
-    /// <summary>The 1–20 "tendency" values that precede the attributes. Names are not mapped yet.</summary>
+    /// <summary>The 26 bytes (mostly 1–20) that precede the attributes. Names are not mapped yet.</summary>
     public FieldGroup Tendencies { get; }
+
+    /// <summary>
+    /// Personality (8 values, 1–20): Adaptability first, Ambition second. Same layout as a player's.
+    /// Confirmed on Milou Lont: Ambition 2 shows as "Unambitious", Adaptability 12 as "Good".
+    /// </summary>
+    public FieldGroup Personality { get; }
 
     public Staff(IMemory memory, GameLayout layout, nint address)
     {
@@ -29,6 +39,7 @@ public sealed class Staff
         nint block = address + layout.Staff["nonPlayingData"] + layout.NonPlayingData["attributes"];
         Attributes = new FieldGroup(memory, block, layout.StaffAttributes);
         Tendencies = new FieldGroup(memory, block, layout.StaffTendencies);
+        Personality = new FieldGroup(memory, address + layout.Staff["personality"], layout.Personality);
     }
 
     public int PersonId => _memory.Read<int>(Address + _layout.Staff["personId"]);

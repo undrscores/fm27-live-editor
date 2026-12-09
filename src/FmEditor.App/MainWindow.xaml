@@ -215,10 +215,11 @@
                 </DockPanel>
                 <Border DockPanel.Dock="Top" Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}"
-                               Text="Staff attributes are found and editable, but which number is which attribute (Coaching Attacking, Judging Player Ability, …) isn't mapped yet. Compare with the staff profile in FM: change one value, reopen the profile, and see which attribute moved. See docs/reverse-engineering.md."/>
+                               Text="Staff attributes use FM's 1–20 scale (FM shows them as words, e.g. 12–14 = Good, 19–20 = Outstanding). Authority and Determination aren't located yet. The Unmapped tab holds bytes FM doesn't show."/>
                 </Border>
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <Button Style="{StaticResource SmallButton}" Content="All attributes 20" Command="{Binding MaxAttributesCommand}"/>
+                    <Button Style="{StaticResource SmallButton}" Content="All attributes 1" Command="{Binding MinAttributesCommand}"/>
                 </WrapPanel>
                 <TabControl ItemsSource="{Binding Categories}" Style="{StaticResource FieldTabs}"/>
             </DockPanel>
