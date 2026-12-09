@@ -34,21 +34,24 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 
 ## Requirements
 - Windows 10/11 and FM27. The tested target is Xbox / PC Game Pass build 0.9.2562.0.
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Administrator rights, which are needed to read and write another process's memory. The app asks for them itself.
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) if building from source.
 
 ## Run it
-1. Start FM27 and load a save.
-2. Build and start the editor (a UAC prompt appears):
-   ```powershell
-   cd <the folder you cloned this repo into>
-   dotnet build -c Release
-   .\src\FmEditor.App\bin\Release\net8.0-windows\FmEditor.exe
-   ```
-3. Click **Attach to FM27**, pick a player, and move the sliders. Reopen the player's screen in FM to see changes.
+1. Download the latest Windows x64 ZIP from [GitHub Releases](https://github.com/undrscores/fm27-live-editor/releases) and extract it. The release includes the .NET runtime.
+2. Start FM27 and load a save.
+3. Run `FmEditor.exe` (a UAC prompt appears), click **Attach to FM27**, pick a player, and move the sliders. Reopen the player's screen in FM to see changes.
+
+To build and run from source instead:
+```powershell
+cd <the folder you cloned this repo into>
+dotnet build -c Release
+.\src\FmEditor.App\bin\Release\net8.0-windows\FmEditor.exe
+```
 
 ## Continuous integration
 GitHub Actions builds the solution and runs the test suite on Windows for every push and pull request.
+Pushing a tag like `v1.0.0` publishes a self-contained Windows x64 ZIP as a GitHub Release.
 
 ## Project layout
 ```
