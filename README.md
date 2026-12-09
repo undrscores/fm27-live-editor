@@ -23,7 +23,7 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Personality | 8 personality attributes | ✅ first two (Adaptability, Ambition) confirmed in game; the rest are in the same order as older FMs |
 | Quick actions | Attributes ±1, PA 200, CA = PA, ideal hidden attributes | ✅ |
 | Undo | Exact per-session revert of every player/staff you opened | ✅ |
-| Staff | ~55k staff: list, search, edit 19 named attributes (Coaching / Mental / Knowledge / Scouting / Medical tabs) and personality | ✅ Authority and Determination not located yet |
+| Staff | ~55k staff: list, search, edit 21 of 22 attributes (Coaching / Mental / Knowledge / Scouting / Medical tabs) and personality | ✅ Determination not located yet |
 | Contracts, wages, value | Contract object is located (`db::FULL_CONTRACT`) | 🔜 |
 | Clubs & finances | Club object and `db::CLUB_FINANCE` located; names shown | 🔜 |
 | Injuries, bans, morale, fitness | Not located yet | 🔜 |

@@ -58,8 +58,8 @@
   },
 
   "staffAttributes": {
-    "verified": "decoded 2026-12-09 on Milou Lont by before/after word readings (two rounds); 7 bytes never shown in the UI",
-    "notes": "26 values stored x5 (1-100), after the 26 tendency bytes. Offsets are from the start of the NON_PLAYING_DATA block data. Authority and Determination are NOT here. Adaptability is in the staff personality block.",
+    "verified": "decoded and verified 2026-12-09 on Milou Lont with four live-edit rounds. 18 of the 26 bytes are named; the 8 Unknown ones never appear in the UI",
+    "notes": "26 values stored x5 (1-100), after the 26 tendency bytes. Offsets are from the start of the NON_PLAYING_DATA block data. Authority and Working With Youngsters are in the tendency bytes (15 and 12). Determination is not located: not in this block, not in tendency bytes 2/4/5/6/12/15/18/19/22, not in personality 2/4. Adaptability is in the staff personality block.",
     "scale": 5,
     "fields": {
       "Unknown26": 26,

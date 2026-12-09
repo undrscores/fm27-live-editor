@@ -52,8 +52,12 @@ how the UI asks the engine for data.
      attribute's word then identifies which *group* of slots it is in.
   2. Compare "before" and "after" words and the original byte values to pick the slot inside each group.
   3. Round 2: write a tiny pattern for the few that stay ambiguous (two candidate slots each).
-  Result: 19 of the 26 bytes are named. The other 7 never appear in the UI. Adaptability is in the personality
-  block (+0x170); Authority and Determination are somewhere else (candidate: the 26 tendency bytes).
+  4. Rounds 3 and 4: probe candidate bytes elsewhere with a distinct level per candidate, then verify.
+  Result: 18 of the 26 attribute bytes are named (the other 8 never appear in the UI). Adaptability is in the
+  staff personality block (+0x170); Authority and Working With Youngsters are in the 26 "tendency" bytes (indexes
+  15 and 12, 1–20 scale). Determination is still not located.
+  **Lesson:** an attribute that does *not* change in a round proves nothing. Its value may already map to the word
+  you wrote (that is how Working With Youngsters was misplaced at first). Verify "unchanged" ones separately.
   The same word-encoding trick works for any attribute FM shows as text.
 
 ### Open leads
