@@ -40,6 +40,8 @@ if (args[0] == "staff")
     }
     return 0;
 }
+if (args[0] == "personalityfit")
+    return PersonalityFit(options);
 if (args[0] == "clubs")
 {
     // clubs [--name text] [--top 15] [--poor]: lists clubs with their balance in their own currency.
@@ -609,6 +611,85 @@ static int ObjectStrings(ProcessHandle game, nint address, int length)
         if (len is < 2 or > 120) return null;
         var s = System.Text.Encoding.UTF8.GetString(b, 4, len);
         return s.All(c => !char.IsControl(c) && c != '�') ? s : null;
+    }
+}
+
+/// <summary>
+/// Works out how the eight stored personality values map to traits. You give real labels from the game
+/// (--labels "Angelica Rosa=Fairly Ambitious; Name Two=Professional"); for every possible order of the six uncertain
+/// slots it predicts each player's label from the published rules and counts how many match.
+/// </summary>
+static int PersonalityFit(Dictionary<string, string> options)
+{
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    var players = session.FindPlayers();
+
+    // Observed labels may use FM's own wording for a few types.
+    string Normalise(string s) => s.Trim().ToLowerInvariant().Replace("very loyal", "devoted").Replace("devoted / devoted", "devoted");
+
+    var samples = new List<(string Name, byte[] Raw, int Determination, int Leadership, string Label)>();
+    foreach (var entry in (options.GetValueOrDefault("labels") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    {
+        var parts = entry.Split('=', 2, StringSplitOptions.TrimEntries);
+        if (parts.Length != 2) continue;
+        var p = players.FirstOrDefault(x => x.FullName.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+        if (p is null) { Console.WriteLine($"  (no player named \"{parts[0]}\")"); continue; }
+        samples.Add((p.FullName, p.Personality.ReadAll(), p.Attributes.Get("Determination"), p.Attributes.Get("Leadership"), Normalise(parts[1])));
+    }
+    if (samples.Count == 0) { Console.WriteLine("Give --labels \"Name=Label; Name=Label\"."); return 1; }
+
+    // Slots 0 (Adaptability) and 1 (Ambition) are treated as known; the other six traits are permuted over slots 2..7.
+    string[] traits = ["Controversy", "Loyalty", "Pressure", "Professionalism", "Sportsmanship", "Temperament"];
+    var results = new List<(string[] Order, int AnyMatch, int FirstMatch)>();
+    foreach (var order in Permutations(traits))
+    {
+        int any = 0, first = 0;
+        foreach (var s in samples)
+        {
+            int Get(string trait) => trait switch
+            {
+                "Ambition" => s.Raw[1],
+                "Determination" => s.Determination,
+                "Leadership" => s.Leadership,
+                _ => s.Raw[2 + Array.IndexOf(order, trait)],
+            };
+            var matching = FmEditor.Game.PersonalityTypes.Matching(Get);
+            if (matching.Any(t => Normalise(t.Name) == s.Label)) any++;
+            if (matching.FirstOrDefault() is { } f && Normalise(f.Name) == s.Label) first++;
+        }
+        results.Add((order, any, first));
+    }
+
+    var alphabetical = traits.Order().ToArray();
+    Console.WriteLine($"{samples.Count} labelled players, {results.Count} possible orders of slots 2..7.\n");
+    Console.WriteLine("Best orders (any = the label is one the rules allow, first = it is also the first match):");
+    foreach (var r in results.OrderByDescending(r => r.AnyMatch).ThenByDescending(r => r.FirstMatch).Take(8))
+        Console.WriteLine($"  any {r.AnyMatch}/{samples.Count}  first {r.FirstMatch}/{samples.Count}   slots 2..7 = {string.Join(", ", r.Order)}{(r.Order.SequenceEqual(alphabetical) ? "   <== alphabetical" : "")}");
+    var alpha = results.First(r => r.Order.SequenceEqual(alphabetical));
+    Console.WriteLine($"\nAlphabetical order scores any {alpha.AnyMatch}/{samples.Count}, first {alpha.FirstMatch}/{samples.Count}.");
+
+    Console.WriteLine("\nPer player (raw slots 0..7, Determination, observed label, what the alphabetical order predicts):");
+    foreach (var s in samples)
+    {
+        int Get(string trait) => trait switch
+        {
+            "Ambition" => s.Raw[1], "Determination" => s.Determination, "Leadership" => s.Leadership,
+            _ => s.Raw[2 + Array.IndexOf(alphabetical, trait)],
+        };
+        var matching = FmEditor.Game.PersonalityTypes.Matching(Get);
+        Console.WriteLine($"  {s.Name,-26} [{string.Join(",", s.Raw)}] det {s.Determination,2}  observed: {s.Label,-18} predicts: {string.Join(" > ", matching.Take(4).Select(t => t.Name))}");
+    }
+    return 0;
+
+    static IEnumerable<string[]> Permutations(string[] items)
+    {
+        if (items.Length <= 1) { yield return items; yield break; }
+        for (int i = 0; i < items.Length; i++)
+        {
+            var rest = items.Where((_, idx) => idx != i).ToArray();
+            foreach (var tail in Permutations(rest)) yield return [items[i], .. tail];
+        }
     }
 }
 

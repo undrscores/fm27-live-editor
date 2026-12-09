@@ -26,7 +26,8 @@ public static class PersonalityPresets
 
     public static readonly IReadOnlyList<PersonalityPreset> All =
     [
-        Preset("Model professional", adaptability: 15, ambition: 16, controversy: 1, loyalty: 14, pressure: 20, professionalism: 20, sportsmanship: 20, temperament: 20),
+        // Verified in game: these values made a player's personality read "Professional".
+        Preset("Professional", adaptability: 15, ambition: 16, controversy: 1, loyalty: 14, pressure: 20, professionalism: 20, sportsmanship: 20, temperament: 20),
         Preset("Loyal servant", adaptability: 10, ambition: 6, controversy: 2, loyalty: 20, pressure: 12, professionalism: 16, sportsmanship: 16, temperament: 15),
         Preset("Driven winner", adaptability: 14, ambition: 20, controversy: 8, loyalty: 6, pressure: 18, professionalism: 18, sportsmanship: 12, temperament: 14),
         Preset("Balanced", adaptability: 10, ambition: 10, controversy: 10, loyalty: 10, pressure: 10, professionalism: 10, sportsmanship: 10, temperament: 10),

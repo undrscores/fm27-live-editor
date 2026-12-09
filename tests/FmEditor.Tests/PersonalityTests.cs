@@ -32,7 +32,7 @@ public class PersonalityTests
         var (_, player) = PlayerTests.Build();
         var attributesBefore = player.Attributes.ReadAll();
 
-        PersonalityPresets.Apply(player.Personality, PersonalityPresets.Find("Model professional")!);
+        PersonalityPresets.Apply(player.Personality, PersonalityPresets.Find("Professional")!);
 
         Assert.Equal(20, player.Personality.Get("Professionalism"));
         Assert.Equal(1, player.Personality.Get("Controversy"));
