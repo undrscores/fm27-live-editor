@@ -25,7 +25,7 @@ how the UI asks the engine for data.
   its vtable **by RTTI name** inside `game_plugin.dll` at runtime, then scans the heap for it. That finds 56,994
   players in under a second.
 - Field offsets live in `layouts/fm27-0.9.2562.0.json`: names, ID, birth date, nation, team, contract, the
-  embedded `db::PLAYING_DATA` (15 positions + 54 attributes) and personality (not yet verified).
+  embedded `db::PLAYING_DATA` (15 positions + 54 attributes) and personality (order confirmed in game).
 - Try it: `dotnet run -c Release --project tools/FmEditor.Scanner -- players --name "Angelica Rosa"`
 - Useful RE commands: `rtti <addr>` names an object's class; `refs <addr>` finds who points to an address;
   `find <text>` searches for strings.
@@ -88,7 +88,6 @@ how the UI asks the engine for data.
 
 ### Open leads
 - `db::STADIUM`, `db::COMP`, budgets (above).
-- Personality order: change "Ambition" and see if the personality description changes.
 - Reputation labels: work out which of +0x25E/+0x260 is current vs home.
 
 ## Step 1: Find one player's attribute block (scanner)

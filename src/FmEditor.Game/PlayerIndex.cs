@@ -24,6 +24,9 @@ public sealed record PlayerSummary(
 
     public DateOnly? ContractExpiry { get; init; }
 
+    /// <summary>When the contract was signed; used to estimate the in-game date.</summary>
+    public DateOnly? ContractSigned { get; init; }
+
     public int? AgeOn(DateOnly date)
     {
         if (DateOfBirth is not { } dob) return null;
@@ -42,7 +45,7 @@ public static class PlayerIndex
     /// <param name="contractVtable">The FULL_CONTRACT vtable (from the session); contracts of other kinds are skipped.</param>
     public static List<PlayerSummary> Build(IMemory memory, GameLayout layout, IReadOnlyList<Player> players, nint contractVtable = 0)
     {
-        int contractBytes = layout.Contract["expiryYear"] + 2;
+        int contractBytes = Math.Max(layout.Contract["expiryYear"] + 2, layout.Contract["signedDate"] + 4);
         var p = layout.Player;
         int size = p.Size;
         int pd = p["playingData"];
@@ -81,7 +84,7 @@ public static class PlayerIndex
 
             // Contract: wage (u16, base currency) and expiry (day-of-year u16 + year u16).
             int wage = 0;
-            DateOnly? expiry = null;
+            DateOnly? expiry = null, signed = null;
             nint contractPtr = Ptr(p["contract"]);
             if (contractPtr != 0)
             {
@@ -92,6 +95,9 @@ public static class PlayerIndex
                     int eDay = BitConverter.ToUInt16(cb[layout.Contract["expiryDay"]..]) & 0x1FF;
                     int eYear = BitConverter.ToUInt16(cb[layout.Contract["expiryYear"]..]);
                     if (eYear is > 1900 and < 2200 && eDay is >= 1 and <= 366) expiry = new DateOnly(eYear, 1, 1).AddDays(eDay - 1);
+                    int sDay = BitConverter.ToUInt16(cb[layout.Contract["signedDate"]..]) & 0x1FF;
+                    int sYear = BitConverter.ToUInt16(cb[(layout.Contract["signedDate"] + 2)..]);
+                    if (sYear is > 1900 and < 2200 && sDay is >= 1 and <= 366) signed = new DateOnly(sYear, 1, 1).AddDays(sDay - 1);
                 }
             }
 
@@ -117,6 +123,7 @@ public static class PlayerIndex
                 BestPositions = string.Join(", ", best),
                 WageBase = wage,
                 ContractExpiry = expiry,
+                ContractSigned = signed,
             };
             return buf;
         }, _ => { });

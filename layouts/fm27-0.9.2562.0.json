@@ -1,6 +1,7 @@
 {
   "game": "FM27",
   "build": "0.9.2562.0",
+  "alsoVerified": ["0.9.2667.0"],
   "store": "Game Pass",
   "module": "game_plugin.dll",
   "notes": [
@@ -8,7 +9,7 @@
     "Players: every player is a db::ACTUAL_PLAYER (968 bytes). They're stored in big contiguous arrays.",
     "Found via Angelica Rosa (PEC Zwolle). Attributes, positions, names and birth date are confirmed.",
     "Attribute display ≈ raw/5 (observed: 75->15, 80->16, 100->19; most others within ±1).",
-    "Personality order is a guess based on older FM versions and still needs a live-edit test.",
+    "Personality order was confirmed in game (see the personality section).",
     "CA/PA found statistically: CA correlates r=0.94 with average attribute, PA >= CA for 100% of 50,760 players.",
     "Reputations (0-10000): world is the lowest of the three for most players; current/home order is unverified.",
     "Strings: FM text is { int32 length; utf8 bytes }. Person names go via a name-table entry (entry[0] -> text)."

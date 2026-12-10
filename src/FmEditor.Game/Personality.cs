@@ -10,8 +10,8 @@ public sealed record PersonalityPreset(string Name, IReadOnlyDictionary<string, 
 /// </summary>
 public static class PersonalityPresets
 {
-    /// <summary>What each trait does, for tooltips. Order in memory: Adaptability, Ambition, Controversy, Loyalty,
-    /// Pressure, Professionalism, Sportsmanship, Temperament (Adaptability and Ambition are confirmed in game).</summary>
+    /// <summary>What each trait does, for tooltips. Order in memory: Adaptability, Ambition, Loyalty, Pressure,
+    /// Professionalism, Sportsmanship, Temperament, Controversy (see layouts/*.json).</summary>
     public static readonly IReadOnlyDictionary<string, string> Descriptions = new Dictionary<string, string>
     {
         ["Adaptability"] = "How easily they settle in a new country, language and club.",

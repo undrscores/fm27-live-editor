@@ -13,7 +13,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     private static readonly string[] VisibleAttributeTabs = ["Technical", "Mental", "Physical"];
 
     private readonly Player _player;
-    private readonly OriginalValues _originals;
+    private readonly OriginalStore _originals;
     private readonly Action<string> _status;
 
     public string FullName { get; }
@@ -27,7 +27,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     /// <summary>The roles this player suits best (position 12+), as an estimate from their live attributes.</summary>
     [ObservableProperty] private string _rolesText = "";
 
-    public PlayerEditorViewModel(PlayerSummary summary, OriginalValues originals, Action<string> status, IReadOnlyList<CompiledRole>? roles = null)
+    public PlayerEditorViewModel(PlayerSummary summary, OriginalStore originals, Action<string> status, IReadOnlyList<CompiledRole>? roles = null)
     {
         _player = summary.Player;
         _originals = originals;
@@ -35,7 +35,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
         _status = status;
 
         // Remember the untouched bytes the first time this player is opened, so Revert is exact.
-        originals.Capture(_player);
+        originals.Remember(_player.Address, () => MassFields.Snapshot(_player));
 
         FullName = summary.Name;
         var parts = new[]
@@ -110,7 +110,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     [RelayCommand]
     private void Revert()
     {
-        Try(() => { _originals.Restore(_player); Contract?.Revert(); }, $"Reverted {FullName} to how they were when first opened.");
+        Try(() => _originals.Revert(_player.Address), $"Reverted {FullName} to how they were when first opened.");
     }
 
 
@@ -206,31 +206,4 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
             _status($"Failed: {ex.Message}");
         }
     }
-}
-
-/// <summary>Per-session backup of each player's original bytes, keyed by object address.</summary>
-public sealed class OriginalValues
-{
-    private readonly Dictionary<nint, Saved> _byPlayer = new();
-
-    private sealed record Saved(byte[] Attributes, byte[] Positions, byte[] Personality, int[] Numbers);
-
-    public void Capture(Player player)
-    {
-        if (_byPlayer.ContainsKey(player.Address)) return;
-        _byPlayer[player.Address] = new Saved(
-            player.Attributes.ReadAll(), player.Positions.ReadAll(), player.Personality.ReadAll(),
-            player.Numbers.Select(n => n.Get()).ToArray());
-    }
-
-    public void Restore(Player player)
-    {
-        if (!_byPlayer.TryGetValue(player.Address, out var saved)) return;
-        player.Attributes.WriteAll(saved.Attributes);
-        player.Positions.WriteAll(saved.Positions);
-        player.Personality.WriteAll(saved.Personality);
-        for (int i = 0; i < saved.Numbers.Length; i++) player.Numbers[i].Set(saved.Numbers[i]);
-    }
-
-    public int EditedCount => _byPlayer.Count;
 }

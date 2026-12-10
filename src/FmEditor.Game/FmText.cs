@@ -22,9 +22,9 @@ public static class FmText
     public static string ReadVia(IMemory memory, nint field, int hops = 1)
     {
         nint address = field;
+        Span<byte> q = stackalloc byte[8];
         for (int i = 0; i < hops; i++)
         {
-            Span<byte> q = stackalloc byte[8];
             if (!memory.TryReadBytes(address, q)) return "";
             address = (nint)BitConverter.ToInt64(q);
             if (address == 0) return "";

@@ -11,6 +11,7 @@ namespace FmEditor.Game;
 public sealed class Staff
 {
     private readonly IMemory _memory;
+    private readonly ObjectGuard _guard;
     private readonly GameLayout _layout;
 
     public nint Address { get; }
@@ -36,6 +37,10 @@ public sealed class Staff
         _memory = memory;
         _layout = layout;
         Address = address;
+        // Staff have no class pointer at +0; the embedded NON_PLAYING_DATA's one identifies them with the ID and names.
+        _guard = ObjectGuard.Remember(memory, address + layout.Staff["nonPlayingData"], address + layout.Staff["personId"],
+            address + layout.Staff["firstName"], address + layout.Staff["lastName"], address + layout.Staff["dateOfBirth"]);
+        memory = _guard;
         nint block = address + layout.Staff["nonPlayingData"] + layout.NonPlayingData["attributes"];
         Attributes = new FieldGroup(memory, block, layout.StaffAttributes);
         Tendencies = new FieldGroup(memory, block, layout.StaffTendencies);
@@ -51,7 +56,7 @@ public sealed class Staff
         : Attributes;
 
     /// <summary>The staff member's contract, or null when they have none.</summary>
-    public ContractView? Contract => ContractView.TryOpen(_memory, _layout, FmText.Pointer(_memory, Address + _layout.Staff["contract"]));
+    public ContractView? Contract => ContractView.TryOpen(_memory, _layout, _guard, Address + _layout.Staff["contract"]);
     public string FirstName => FmText.ReadVia(_memory, Address + _layout.Staff["firstName"], hops: 2);
     public string LastName => FmText.ReadVia(_memory, Address + _layout.Staff["lastName"], hops: 2);
     public string FullName => $"{FirstName} {LastName}".Trim();

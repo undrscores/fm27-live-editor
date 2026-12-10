@@ -8,16 +8,9 @@ namespace FmEditor.App.ViewModels;
 /// <summary>The right-hand editor for one club: its overall balance (in the club's own currency).</summary>
 public sealed partial class ClubEditorViewModel : ObservableObject
 {
-    private static readonly Dictionary<nint, int> Originals = new();
-
-    /// <summary>Remembers a club's untouched balance (used by mass edit so Revert still goes back to the true original).</summary>
-    public static void CaptureOriginal(ClubView club)
-    {
-        if (!Originals.ContainsKey(club.Address)) Originals[club.Address] = club.BaseBalance;
-    }
-
     private readonly ClubView _club;
     private readonly Action<string> _status;
+    private readonly OriginalStore _originals;
     private bool _refreshing;
 
     public string Name { get; }
@@ -31,14 +24,14 @@ public sealed partial class ClubEditorViewModel : ObservableObject
     /// <summary>The balance as text so large numbers and a leading minus are easy to type.</summary>
     [ObservableProperty] private string _balance = "";
 
-    public ClubEditorViewModel(ClubView club, Action<string> status)
+    public ClubEditorViewModel(ClubView club, OriginalStore originals, Action<string> status)
     {
         _club = club;
         _status = status;
         Name = club.Name;
         Details = club.NationName;
-        // Remember the balance the first time this club is opened, so Revert is exact.
-        if (!Originals.ContainsKey(club.Address)) Originals[club.Address] = club.BaseBalance;
+        _originals = originals;
+        originals.Remember(club.Address, () => MassFields.Snapshot(club));
         Refresh();
     }
 
@@ -81,28 +74,32 @@ public sealed partial class ClubEditorViewModel : ObservableObject
     [RelayCommand] private void Add10M() => Add(10_000_000);
     [RelayCommand] private void Add100M() => Add(100_000_000);
 
-    private void Add(long amount)
-    {
-        _club.Balance += amount;
-        Refresh();
-        _status($"{Name}: added {Symbol}{amount:N0}, balance now {Symbol}{_club.Balance:N0}.");
-    }
+    private void Add(long amount) => Try(() => _club.Balance += amount,
+        () => $"{Name}: added {Symbol}{amount:N0}, balance now {Symbol}{_club.Balance:N0}.");
 
     [RelayCommand]
     private void ClearDebt()
     {
         if (_club.BaseBalance >= 0) { _status($"{Name} has no debt."); return; }
-        _club.BaseBalance = 0;
-        Refresh();
-        _status($"{Name}: debt cleared, balance is {Symbol}0.");
+        Try(() => _club.BaseBalance = 0, () => $"{Name}: debt cleared, balance is {Symbol}0.");
     }
 
     [RelayCommand]
-    private void Revert()
+    private void Revert() => Try(() => _originals.Revert(_club.Address),
+        () => $"{Name}: balance put back to what it was when first opened.");
+
+    private void Try(Action action, Func<string> done)
     {
-        if (Originals.TryGetValue(_club.Address, out int saved)) _club.BaseBalance = saved;
-        Refresh();
-        _status($"{Name}: balance put back to what it was when first opened.");
+        try
+        {
+            action();
+            Refresh();
+            _status(done());
+        }
+        catch (Exception ex)
+        {
+            _status($"Failed: {ex.Message}");
+        }
     }
 
     /// <summary>Parses "1,500,000", "-250000", "1.5m", "2k", "£3m"; ignores the currency symbol.</summary>

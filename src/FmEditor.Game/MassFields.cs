@@ -68,7 +68,7 @@ public static class MassFields
         fields.Add(new("Height (cm)", p => [Num(p.Height)]));
 
         // Contract.
-        fields.Add(new("Contract · weekly wage (club currency)", p => WageSlots(p.Contract)));
+        fields.Add(new("Contract · weekly wage", p => WageSlots(p.Contract)));
         fields.Add(new("Contract · expiry year", p => ExpirySlots(p.Contract)));
 
         // Individual attributes.
@@ -132,7 +132,7 @@ public static class MassFields
             fields.Add(new($"Personality · {t}", s => [new ValueSlot(() => s.Personality.Get(t), v => s.Personality.Set(t, (int)v))]));
         }
 
-        fields.Add(new("Contract · weekly wage (club currency)", s => WageSlots(s.Contract)));
+        fields.Add(new("Contract · weekly wage", s => WageSlots(s.Contract)));
         fields.Add(new("Contract · expiry year", s => ExpirySlots(s.Contract)));
 
         foreach (var (title, names) in tabs)
@@ -162,7 +162,7 @@ public static class MassFields
 
     public static List<MassField<ClubView>> ForClubs() =>
     [
-        new("Overall balance (club currency)", c => [new ValueSlot(() => c.Balance, v => c.Balance = v)]),
+        new("Overall balance", c => [new ValueSlot(() => c.Balance, v => c.Balance = v)]),
     ];
 
     public static Action Snapshot(ClubView c)

@@ -115,7 +115,7 @@ public class MassEditTests
     {
         var (editor, _, _) = PlayerEditor();
         foreach (var expected in new[] { "All technical attributes", "All hidden attributes", "Current Ability", "Potential Ability",
-                     "Technical · Finishing", "Hidden · Injury Proneness", "Position · ST", "Contract · weekly wage (club currency)" })
+                     "Technical · Finishing", "Hidden · Injury Proneness", "Position · ST", "Contract · weekly wage" })
             Assert.True(Index(editor, expected) >= 0, $"missing field: {expected}");
     }
 
@@ -175,7 +175,7 @@ public class MassEditTests
     public void A_player_without_a_contract_is_skipped_by_contract_fields()
     {
         var (editor, _, _) = PlayerEditor();
-        var result = editor.Apply(Index(editor, "Contract · weekly wage (club currency)"), MassOp.Add, 100);
+        var result = editor.Apply(Index(editor, "Contract · weekly wage"), MassOp.Add, 100);
         Assert.Equal(1, result.Targets);
         Assert.Equal(0, result.Changed);
         Assert.Equal(0, result.Failed);

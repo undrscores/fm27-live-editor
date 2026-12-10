@@ -20,6 +20,9 @@ public sealed class GameLayout
 {
     public required string Build { get; init; }
     public required string Module { get; init; }
+
+    /// <summary>Later game versions on which the same offsets were checked in game.</summary>
+    public IReadOnlySet<string> AlsoVerified { get; init; } = new HashSet<string>();
     public required ObjectLayout Player { get; init; }
     public required ObjectLayout PlayingData { get; init; }
     public required ObjectLayout Team { get; init; }
@@ -40,7 +43,7 @@ public sealed class GameLayout
     public required FieldGroupLayout StaffTendencies { get; init; }
 
     /// <summary>Extra classes to locate at attach time if present (e.g. staff). Missing ones are skipped.</summary>
-    public IReadOnlyList<string> OptionalClasses => new[] { NonPlayingData.ClassName, Contract.ClassName, Club.ClassName, ClubFinance.ClassName }.OfType<string>().ToList();
+    public IReadOnlyList<string> OptionalClasses => new[] { NonPlayingData.ClassName, Contract.ClassName, Club.ClassName, ClubFinance.ClassName, Currency.ClassName }.OfType<string>().ToList();
 
     public static GameLayout Load(string path)
     {
@@ -49,6 +52,7 @@ public sealed class GameLayout
         {
             Build = (string)root["build"]!,
             Module = (string)root["module"]!,
+            AlsoVerified = Names(root["alsoVerified"]),
             Player = Object(root["player"]!),
             PlayingData = Object(root["playingData"]!),
             Team = Object(root["team"]!),

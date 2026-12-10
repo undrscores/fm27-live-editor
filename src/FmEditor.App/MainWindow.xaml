@@ -363,6 +363,16 @@
             <DockPanel>
                 <Button DockPanel.Dock="Left" Content="Attach to FM27" Style="{StaticResource AccentButton}" Command="{Binding AttachCommand}"/>
                 <TextBlock DockPanel.Dock="Left" Text="FM27 Live Editor" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="12,0"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0"
+                            ToolTip="Estimated from the newest contract in the save. Correct it if it is off; ages use this date.">
+                    <TextBlock Text="In-game date" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Width="90" Text="{Binding GameDateText, UpdateSourceTrigger=LostFocus}"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0"
+                            ToolTip="Pick the currency set in FM's preferences. All wages and balances are then shown and typed in it.">
+                    <TextBlock Text="Currency" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox Width="170" Height="28" ItemsSource="{Binding CurrencyOptions}" SelectedItem="{Binding SelectedCurrency}"/>
+                </StackPanel>
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"/>
             </DockPanel>
@@ -450,8 +460,8 @@
                         <Button Style="{StaticResource SmallButton}" Content="Mass edit…" Command="{Binding ToggleMassEditCommand}"
                                 ToolTip="Change one thing for everyone in the list below, e.g. +1 to all technical attributes of the players you filtered"/>
                         <Button Style="{StaticResource SmallButton}" Content="Export CSV" Command="{Binding ExportCsvCommand}"
-                                ToolTip="Export the players in this list, with all attributes, to a spreadsheet"
-                                Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
+                                ToolTip="Export this list, with all attributes, to a spreadsheet"
+                                Visibility="{Binding CanExport, Converter={StaticResource Visible}}"/>
                     </WrapPanel>
 
                     <ContentControl DockPanel.Dock="Top" Content="{Binding MassEdit}"
@@ -469,7 +479,7 @@
                                 <DataGridTextColumn Header="Pos" Binding="{Binding Positions}" Width="*"/>
                                 <DataGridTextColumn Header="CA" Binding="{Binding CA}" Width="42"/>
                                 <DataGridTextColumn Header="PA" Binding="{Binding PA}" Width="42"/>
-                                <DataGridTextColumn Header="Wage £" Binding="{Binding Wage}" Width="62"/>
+                                <DataGridTextColumn Header="Wage/wk" Binding="{Binding Wage}" Width="72"/>
                                 <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="66"/>
                                 <DataGridTextColumn Header="Role" Binding="{Binding RoleName}" Width="1.5*"/>
                                 <DataGridTextColumn Header="%" Binding="{Binding RoleScore, StringFormat=N0}" Width="42"/>

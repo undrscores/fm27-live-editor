@@ -28,6 +28,19 @@ public sealed class ContractView
         return new ContractView(memory, layout, address);
     }
 
+    /// <summary>
+    /// Opens the contract an owner points to at <paramref name="pointerField"/>. Writes are refused once the owner has
+    /// been replaced or points to another contract.
+    /// </summary>
+    public static ContractView? TryOpen(IMemory memory, GameLayout layout, ObjectGuard owner, nint pointerField)
+    {
+        nint address = FmText.Pointer(memory, pointerField);
+        var guard = new ObjectGuard(memory, () => owner.IsCurrent
+            && FmText.Pointer(memory, pointerField) == address
+            && Rtti.GetClassName(memory, address) == layout.Contract.ClassName);
+        return TryOpen(guard, layout, address);
+    }
+
     /// <summary>Opens without checking the class (for tests and callers that already know).</summary>
     public ContractView(IMemory memory, GameLayout layout, nint address)
     {
@@ -39,7 +52,7 @@ public sealed class ContractView
         nint team = FmText.Pointer(memory, address + layout.Contract["team"]);
         nint club = team == 0 ? 0 : FmText.Pointer(memory, team + layout.Team["club"]);
         nint nation = club == 0 ? 0 : FmText.Pointer(memory, club + layout.Club["nation"]);
-        var currency = CurrencyInfo.FromNation(memory, layout, nation);
+        var currency = CurrencyInfo.Preferred ?? CurrencyInfo.FromNation(memory, layout, nation);
         Rate = currency.Rate;
         CurrencySymbol = currency.Symbol;
         CurrencyName = currency.Name;

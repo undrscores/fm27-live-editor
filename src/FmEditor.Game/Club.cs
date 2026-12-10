@@ -29,14 +29,14 @@ public sealed class ClubView
 
     public ClubView(IMemory memory, GameLayout layout, nint address, nint finance)
     {
-        _memory = memory;
+        _memory = ObjectGuard.Remember(memory, address, address + layout.Club["name"], address + layout.Club["finance"], finance);
         _layout = layout;
         _finance = finance;
         Address = address;
         Name = FmText.ReadVia(memory, address + layout.Club["name"], 1);
         nint nation = FmText.Pointer(memory, address + layout.Club["nation"]);
         NationName = nation == 0 ? "" : FmText.ReadVia(memory, nation + layout.Nation["name"], 1);
-        Currency = CurrencyInfo.FromNation(memory, layout, nation);
+        Currency = CurrencyInfo.Preferred ?? CurrencyInfo.FromNation(memory, layout, nation);
     }
 
     /// <summary>The balance in the base currency (what is stored). Negative means debt.</summary>
@@ -58,7 +58,8 @@ public sealed class ClubView
 
 public sealed record ClubSummary(nint Address, string Name, string Nation, int BaseBalance, CurrencyInfo Currency)
 {
-    public long Balance => (long)Math.Round(BaseBalance * Currency.Rate);
+    public CurrencyInfo Shown => CurrencyInfo.Preferred ?? Currency;
+    public long Balance => (long)Math.Round(BaseBalance * Shown.Rate);
 }
 
 /// <summary>Builds the club list quickly: one read per club, shared strings and currencies cached by address.</summary>
