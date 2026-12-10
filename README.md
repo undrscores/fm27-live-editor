@@ -18,6 +18,12 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Change history | **Changes…** lists everything edited since you attached, with revert for one or all | ✅ |
 | Auto-attach | Connects once a save has loaded, and again after you load another (can be turned off) | ✅ |
 | Remembered setup | Filters, sort order, window size, currency, your club and shortlist are kept between runs | ✅ |
+| Layout | Drag the divider; show or hide columns; fold the ability, contract and personality sections | ✅ |
+| Shortcuts | **Ctrl+F** search, **Esc** clear filters, **F5** re-read the person, **Ctrl+Z** undo the last edit | ✅ |
+| Several at once | Ctrl/Shift-click rows to shortlist or mass edit just those; right-click for the row menu | ✅ |
+| Attribute filters | Only players with at least the values you set, e.g. Pace 15 and Finishing 14 | ✅ |
+| Copy attributes | Copy a player's attributes, positions and personality onto others | ✅ |
+| Squad overview | Your club's wage bill, average age, contracts running out and cover for each position | ✅ |
 | Player list | ~56k players in under a second. Sort by name, age, club, best positions, CA, PA | ✅ |
 | Search & filters | Name / club / nation search, position (15+), max age, min CA, min PA, **Wonderkids** preset | ✅ |
 | Export | Filtered player or staff list to CSV with every named attribute (players: incl. hidden and position ratings) | ✅ |

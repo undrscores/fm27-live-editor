@@ -27,6 +27,7 @@ public sealed partial class MainViewModel
     {
         Settings = UserSettings.Load(_settingsFolder);
         RestoreSettings();
+        RestoreAttributeFilters();
     }
 
     // ---- Remembering the setup -------------------------------------------------------------------
@@ -163,16 +164,23 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void ToggleShortlist()
     {
-        var (list, mark, key) = IsStaffMode && SelectedStaff is { } s
-            ? (Settings.StaffShortlist, s.Mark, UserSettings.Key(s.PersonId, s.Name))
+        // All the highlighted rows follow the current one: on if it is off, off if it is on.
+        var (list, rows) = IsStaffMode && SelectedStaff is { } s
+            ? (Settings.StaffShortlist, (_selectedStaffRows.Count > 1 ? _selectedStaffRows : [s])
+                .Select(r => (r.Mark, Key: UserSettings.Key(r.PersonId, r.Name))).ToList())
             : IsPlayersMode && SelectedPlayer is { } p
-                ? (Settings.PlayerShortlist, p.Mark, UserSettings.Key(p.PersonId, p.Name))
-                : (null, null, "");
-        if (list is null || mark is null) return;
+                ? (Settings.PlayerShortlist, (_selectedPlayers.Count > 1 ? _selectedPlayers : [p])
+                    .Select(r => (r.Mark, Key: UserSettings.Key(r.PersonId, r.Name))).ToList())
+                : (null, []);
+        if (list is null) return;
 
-        bool on = !list.Remove(key);
-        if (on) list.Add(key);
-        mark.Set(on);
+        bool on = !(IsStaffMode ? SelectedStaff!.Mark.IsSet : SelectedPlayer!.Mark.IsSet);
+        foreach (var (mark, key) in rows)
+        {
+            if (on) list.Add(key);
+            else list.Remove(key);
+            mark.Set(on);
+        }
         SaveSettings();
         OnPropertyChanged(nameof(ShortlistLabel));
         if (ShortlistOnly && !on) ApplyFilter();

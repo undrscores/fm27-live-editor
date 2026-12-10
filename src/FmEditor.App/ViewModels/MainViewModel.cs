@@ -299,20 +299,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _massPlayers = new MassEditViewModel(
             new MassEditor<Player>("players", MassFields.ForPlayers(layout),
-                () => Players.Select(r => r.Summary.Player).ToList(),
+                () => TargetPlayers.Select(r => r.Summary.Player).ToList(),
                 MassFields.Snapshot, p => p.FullName,
                 _originals.Remember),
-            s => Status = s, () => ReloadAsync(ViewMode.Players));
+            s => Status = s, () => ReloadAsync(ViewMode.Players), () => PlayerScope);
 
         _massStaff = new MassEditViewModel(
             new MassEditor<FmEditor.Game.Staff>("staff", MassFields.ForStaff(layout),
-                () => Staff.Select(r => r.Summary.Staff).ToList(),
+                () => TargetStaff.Select(r => r.Summary.Staff).ToList(),
                 MassFields.Snapshot, s => s.FullName, _originals.Remember),
-            s => Status = s, () => ReloadAsync(ViewMode.Staff));
+            s => Status = s, () => ReloadAsync(ViewMode.Staff), () => StaffScope);
 
         _massClubs = new MassEditViewModel(
             new MassEditor<ClubView>("clubs", MassFields.ForClubs(),
-                () => Clubs.Select(r => ClubView.TryOpen(session.Process, layout, r.Summary.Address)).OfType<ClubView>().ToList(),
+                () => Clubs.Select(r => ClubView.TryOpen(session.Journal, layout, r.Summary.Address)).OfType<ClubView>().ToList(),
                 MassFields.Snapshot, c => c.Name, _originals.Remember),
             s => Status = s, () => ReloadAsync(ViewMode.Clubs));
 
@@ -399,7 +399,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private object? OpenClub(ClubRow row) => Open(row.Name, () =>
     {
-        var view = ClubView.TryOpen(_session!.Process, _layout!, row.Summary.Address)
+        var view = ClubView.TryOpen(_session!.Journal, _layout!, row.Summary.Address)
             ?? throw new InvalidOperationException("this club has no finance data");
         return new ClubEditorViewModel(view, _originals, s => Status = s);
     });
@@ -435,6 +435,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Position = AnyPosition;
         MinAge = MaxAge = MinCa = MinPa = ExpiresBy = MinRole = "";
         OnlyMyClub = ShortlistOnly = false;
+        ClearAttributeFilters();
         SelectedRole = BestRoleOption;
         RequireFit = true;
     }
@@ -442,6 +443,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void ApplyFilter()
     {
         var text = TextSearch.Fold(SearchText.Trim());
+        var wanted = ActiveAttributeFilters();
         int? minAge = int.TryParse(MinAge, out var na) ? na : null;
         string myClub = OnlyMyClub ? Settings.MyClub : "";
         int? maxAge = int.TryParse(MaxAge, out var a) ? a : null;
@@ -476,6 +478,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 && (myClub.Length == 0 || r.Club == myClub)
                 && (!ShortlistOnly || r.Mark.IsSet)
                 && AgeFits(r.Age)
+                && (wanted.Count == 0 || (_layout is not null && AttributeFilter.Passes(wanted, r.Summary.Attributes, _layout.Attributes)))
                 && (minCa is null || r.CA >= minCa)
                 && (minPa is null || r.PA >= minPa)
                 && (expiresBy is null || (r.Summary.ContractExpiry is { } exp && exp.Year <= expiresBy))

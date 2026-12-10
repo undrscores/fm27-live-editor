@@ -23,9 +23,10 @@ public sealed partial class MassEditViewModel : ObservableObject
     private readonly IMassEditor _editor;
     private readonly Action<string> _status;
     private readonly Func<Task> _afterChange;
+    private readonly Func<string>? _scope;
     private bool _armed;
 
-    public string Title => $"Mass edit: every one of the {_editor.Noun} in the list";
+    public string Title => $"Mass edit: {_scope?.Invoke() ?? $"every one of the {_editor.Noun} in the list"}";
     public IReadOnlyList<string> FieldNames { get; }
     public IReadOnlyList<string> OperationNames { get; } = Operations.Select(o => o.Label).ToList();
 
@@ -37,10 +38,11 @@ public sealed partial class MassEditViewModel : ObservableObject
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _canUndo;
 
-    public MassEditViewModel(IMassEditor editor, Action<string> status, Func<Task> afterChange)
+    public MassEditViewModel(IMassEditor editor, Action<string> status, Func<Task> afterChange, Func<string>? scope = null)
     {
         _editor = editor;
         _status = status;
+        _scope = scope;
         _afterChange = afterChange;
         FieldNames = editor.FieldNames;
         _selectedField = FieldNames[0];
@@ -51,6 +53,7 @@ public sealed partial class MassEditViewModel : ObservableObject
     public void Refresh()
     {
         Disarm();
+        OnPropertyChanged(nameof(Title));
         CanUndo = _editor.CanUndo;
         Preview = TryGetRequest(out int field, out var op, out long value, out string? error)
             ? _editor.Preview(field, op, value)

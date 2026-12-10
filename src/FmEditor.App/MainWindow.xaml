@@ -50,6 +50,18 @@
 
         <!-- Tabs of 1–20 fields, used by both editors -->
         <Style x:Key="FieldTabs" TargetType="TabControl">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <DockPanel>
+                            <WrapPanel DockPanel.Dock="Top" IsItemsHost="True"/>
+                            <Border BorderBrush="{StaticResource Border}" BorderThickness="1">
+                                <ContentPresenter ContentSource="SelectedContent"/>
+                            </Border>
+                        </DockPanel>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Setter Property="IsSynchronizedWithCurrentItem" Value="True"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
@@ -59,7 +71,7 @@
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="TabItem">
-                                    <Border x:Name="B" Padding="14,8" Margin="0,0,2,0" CornerRadius="4,4,0,0" Background="Transparent">
+                                    <Border x:Name="B" Padding="9,7" Margin="0,0,1,0" CornerRadius="4,4,0,0" Background="Transparent">
                                         <ContentPresenter ContentSource="Header"/>
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -127,7 +139,8 @@
                     </StackPanel>
                 </DockPanel>
 
-                <Border DockPanel.Dock="Top" Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                <Expander DockPanel.Dock="Top" Header="Ability, reputation and height" IsExpanded="{Binding DataContext.NumbersOpen, RelativeSource={RelativeSource AncestorType=Window}}">
+                <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
                     <ItemsControl ItemsSource="{Binding Numbers}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
@@ -150,8 +163,11 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Border>
+                </Expander>
 
-                <ContentControl DockPanel.Dock="Top" Content="{Binding Contract}"/>
+                <Expander DockPanel.Dock="Top" Header="Contract" IsExpanded="{Binding DataContext.ContractOpen, RelativeSource={RelativeSource AncestorType=Window}}">
+                <ContentControl Content="{Binding Contract}"/>
+                </Expander>
 
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <Button Style="{StaticResource SmallButton}" Content="Attributes +1" Command="{Binding AttributesUpCommand}"/>
@@ -162,7 +178,8 @@
                 </WrapPanel>
 
                 <!-- Personality: FM's label (estimated) and a way to pick one -->
-                <Border DockPanel.Dock="Top" Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,8">
+                <Expander DockPanel.Dock="Top" Header="Personality type" IsExpanded="{Binding DataContext.PersonalityOpen, RelativeSource={RelativeSource AncestorType=Window}}">
+                <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,8">
                     <StackPanel>
                         <TextBlock FontSize="12" TextWrapping="Wrap" ToolTip="Worked out from the published label rules; FM decides the real label itself. Refresh re-checks after edits.">
                             <Run Text="Personality (estimated): " Foreground="{StaticResource Muted}"/><Run Text="{Binding PersonalityEstimate, Mode=OneWay}" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
@@ -174,6 +191,7 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+                </Expander>
 
                 <TextBlock DockPanel.Dock="Bottom" Margin="0,10,0,0" FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
                            Text="Changes are written to the game immediately. Reopen the player's screen in FM to see them. Displayed attribute values can differ by ±1 in game. Test on a copy of your save."/>
@@ -343,11 +361,11 @@
             </DockPanel>
         </Border>
 
-        <Grid Margin="12">
+        <Grid x:Name="MainGrid" Margin="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="860"/>
+                <ColumnDefinition x:Name="ListColumn" Width="860" MinWidth="560"/>
                 <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*" MinWidth="380"/>
             </Grid.ColumnDefinitions>
 
             <!-- ============ Lists ============ -->
@@ -372,7 +390,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Margin="0,0,6,0">
                             <TextBlock Style="{StaticResource Label}" Text="{Binding SearchLabel}"/>
-                            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}"/>
+                            <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}" ToolTip="Ctrl+F jumps here, Esc clears every filter"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Width="110" Margin="0,0,6,0"
                                     Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
@@ -437,9 +455,35 @@
                         <CheckBox Content="Shortlist only" IsChecked="{Binding ShortlistOnly}" Margin="16,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
 
+                    <!-- Attribute filters -->
+                    <StackPanel DockPanel.Dock="Top" Margin="10,0,10,4" Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
+                        <StackPanel Visibility="{Binding ShowAttributeFilters, Converter={StaticResource Visible}}">
+                            <ItemsControl ItemsSource="{Binding AttributeFilterRows}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
+                                            <ComboBox Width="150" Height="26" SelectedItem="{Binding Attribute}"
+                                                      ItemsSource="{Binding DataContext.AttributeLabels, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                            <TextBlock Text="≥" Margin="6,0" VerticalAlignment="Center"/>
+                                            <TextBox Width="36" Text="{Binding Minimum, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                                            <Button Content="×" Padding="7,0" Margin="4,0,0,0" CommandParameter="{Binding}"
+                                                    Command="{Binding DataContext.RemoveAttributeFilterCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button HorizontalAlignment="Left" Style="{StaticResource SmallButton}" Content="Add another" Command="{Binding AddAttributeFilterCommand}"/>
+                        </StackPanel>
+                    </StackPanel>
+
                     <WrapPanel DockPanel.Dock="Top" Margin="10,4,10,6">
                         <Button Style="{StaticResource SmallButton}" Content="Wonderkids (≤19, PA 150+)" Command="{Binding WonderkidsCommand}" Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
                         <Button Style="{StaticResource SmallButton}" Content="Clear filters" Command="{Binding ClearFiltersCommand}"/>
+                        <Button Style="{StaticResource SmallButton}" Content="{Binding AttributeButtonLabel}" Command="{Binding ToggleAttributeFiltersCommand}"
+                                ToolTip="Only show players with at least these attribute values" Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
+                        <Button Style="{StaticResource SmallButton}" Content="Columns…" Click="ChooseColumns"/>
+                        <Button Style="{StaticResource SmallButton}" Content="Squad…" Click="ShowSquad" ToolTip="Wage bill, ages, expiring contracts and cover for your club"/>
                         <Button Style="{StaticResource SmallButton}" Content="Mass edit…" Command="{Binding ToggleMassEditCommand}"
                                 ToolTip="Change one thing for everyone in the list below, e.g. +1 to all technical attributes of the players you filtered"/>
                         <Button Style="{StaticResource SmallButton}" Content="Export CSV" Command="{Binding ExportCsvCommand}"
@@ -453,7 +497,7 @@
                     <TextBlock DockPanel.Dock="Bottom" Margin="10,4,10,8" Foreground="{StaticResource Muted}" FontSize="11" Text="{Binding ListCountText}"/>
 
                     <Grid>
-                        <DataGrid x:Name="PlayerList" Style="{StaticResource List}" ItemsSource="{Binding Players}" SelectedItem="{Binding SelectedPlayer}"
+                        <DataGrid x:Name="PlayerList" SelectionMode="Extended" Style="{StaticResource List}" ItemsSource="{Binding Players}" SelectedItem="{Binding SelectedPlayer}"
                                   Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="★" Binding="{Binding Mark.Star}" Width="28" SortMemberPath="Mark.Star"/>
@@ -469,7 +513,7 @@
                                 <DataGridTextColumn Header="%" Binding="{Binding RoleScore, StringFormat=N0}" Width="42"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <DataGrid x:Name="StaffList" Style="{StaticResource List}" ItemsSource="{Binding Staff}" SelectedItem="{Binding SelectedStaff}"
+                        <DataGrid x:Name="StaffList" SelectionMode="Extended" Style="{StaticResource List}" ItemsSource="{Binding Staff}" SelectedItem="{Binding SelectedStaff}"
                                   Visibility="{Binding IsStaffMode, Converter={StaticResource Visible}}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="★" Binding="{Binding Mark.Star}" Width="28" SortMemberPath="Mark.Star"/>
@@ -492,6 +536,9 @@
                     </Grid>
                 </DockPanel>
             </Border>
+
+            <GridSplitter x:Name="Divider" Grid.Column="1" Width="12" HorizontalAlignment="Stretch" Background="Transparent"
+                          ResizeBehavior="PreviousAndNext" Cursor="SizeWE" ToolTip="Drag to resize the list and the editor"/>
 
             <!-- ============ Editor ============ -->
             <Border Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Border}" BorderThickness="1" CornerRadius="6">

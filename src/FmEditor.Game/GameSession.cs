@@ -9,6 +9,9 @@ public sealed class GameSession : IDisposable
     private readonly Dictionary<string, nint> _vtables;
 
     public ProcessHandle Process { get; }
+
+    /// <summary>What players, staff and clubs write through, so edits can be undone.</summary>
+    public WriteJournal Journal { get; }
     public GameLayout Layout { get; }
     public ModuleInfo Module { get; }
 
@@ -28,6 +31,7 @@ public sealed class GameSession : IDisposable
     private GameSession(ProcessHandle process, GameLayout layout, ModuleInfo module, Dictionary<string, nint> vtables)
     {
         Process = process;
+        Journal = new WriteJournal(process);
         Layout = layout;
         Module = module;
         _vtables = vtables;
@@ -114,7 +118,7 @@ public sealed class GameSession : IDisposable
     /// <summary>Lists every player in the loaded save.</summary>
     public IReadOnlyList<Player> FindPlayers() =>
         FindObjects(PlayerVtable, Layout.Player["playingData"], PlayingDataVtable)
-            .Select(a => new Player(Process, Layout, a))
+            .Select(a => new Player(Journal, Layout, a))
             .ToList();
 
     /// <summary>
@@ -126,7 +130,7 @@ public sealed class GameSession : IDisposable
         if (Layout.NonPlayingData.ClassName is not { } cls || VtableOf(cls) is not { } vt) return [];
         int embed = Layout.Staff["nonPlayingData"];
         return FindObjects(vt)
-            .Select(a => new Staff(Process, Layout, a - embed))
+            .Select(a => new Staff(Journal, Layout, a - embed))
             .Where(s => s.LastName.Length > 0)
             .ToList();
     }

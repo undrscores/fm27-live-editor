@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         Closing += (_, _) => RememberWindow();
         Closed += (_, _) => _model.Dispose();
         WatchGame();
+        SetUpTools();
         StartSnapshotHook();
     }
 

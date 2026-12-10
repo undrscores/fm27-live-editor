@@ -23,6 +23,13 @@ public sealed class UserSettings
     public double WindowHeight { get; set; }
     public bool WindowMaximized { get; set; }
 
+    public double ListWidth { get; set; }
+    /// <summary>"List:Header" of columns the user switched off.</summary>
+    public HashSet<string> HiddenColumns { get; set; } = [];
+    public HashSet<string> CollapsedPanels { get; set; } = [];
+    /// <summary>Attribute filters as "Name:minimum".</summary>
+    public List<string> AttributeFilters { get; set; } = [];
+
     public static string Key(int personId, string name) => $"{personId}|{name}";
 
     /// <summary>%APPDATA%\FM27LiveEditor, or FMEDITOR_SETTINGS_DIR for automated checks.</summary>
