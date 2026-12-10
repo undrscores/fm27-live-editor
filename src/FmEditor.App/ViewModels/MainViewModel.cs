@@ -19,8 +19,8 @@ public sealed record PlayerRow(PlayerSummary Summary, int? Age)
     public string Positions => Summary.BestPositions;
     public int CA => Summary.CurrentAbility;
     public int PA => Summary.PotentialAbility;
-    /// <summary>Weekly wage in the base currency (GBP), for sorting and comparing across leagues.</summary>
-    public int Wage => Summary.WageBase;
+    /// <summary>Weekly wage in the chosen currency (pounds if none), so leagues sort and compare.</summary>
+    public int Wage => (int)Math.Round(Summary.WageBase * (CurrencyInfo.Preferred?.Rate ?? 1));
     public string Expires => Summary.ContractExpiry?.ToString("MM/yyyy") ?? "";
 
     /// <summary>The role this player suits best (among positions they can play) and its 0–100 rating. Computed once.</summary>
@@ -46,7 +46,7 @@ public sealed record ClubRow(ClubSummary Summary)
     public string Nation => Summary.Nation;
     /// <summary>Balance in the club's own currency (what FM shows).</summary>
     public long Balance => Summary.Balance;
-    public string Currency => Summary.Currency.Symbol;
+    public string Currency => Summary.Shown.Symbol;
 }
 
 public enum ViewMode { Players, Staff, Clubs }
@@ -168,6 +168,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _gameDate = date;
             GameDateText = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
+            // Before the lists are built, so every wage and balance comes out in the remembered currency.
+            LoadCurrencies(session.FindCurrencies());
+
             _session = session;
             _layout = layout;
             _roles = roles;
@@ -219,6 +222,48 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _allPlayers = _allPlayers.Select(r => r with { Age = r.Summary.AgeOn(date) }).ToList();
         _allStaff = _allStaff.Select(r => r with { Age = r.Summary.AgeOn(date) }).ToList();
         ApplyFilter();
+    }
+
+    private const string ClubCurrency = "Club's own";
+    private static readonly string CurrencyFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FM27LiveEditor", "currency.txt");
+    private Dictionary<string, CurrencyInfo> _currencies = [];
+
+    [ObservableProperty] private IReadOnlyList<string> _currencyOptions = [ClubCurrency];
+    [ObservableProperty] private string? _selectedCurrency = ClubCurrency;
+
+    private void LoadCurrencies(IReadOnlyList<CurrencyInfo> currencies)
+    {
+        _currencies = currencies.ToDictionary(c => $"{c.Name} ({c.Symbol})");
+        string? saved = null;
+        try { saved = File.ReadAllText(CurrencyFile).Trim(); }
+        catch (IOException) { } // nothing chosen yet
+
+        string chosen = saved is not null && _currencies.ContainsKey(saved) ? saved : ClubCurrency;
+        CurrencyInfo.Preferred = _currencies.GetValueOrDefault(chosen);
+        CurrencyOptions = [ClubCurrency, .. _currencies.Keys];
+        SelectedCurrency = chosen;
+    }
+
+    partial void OnSelectedCurrencyChanged(string? value)
+    {
+        // The ComboBox reports null while its list is being replaced.
+        if (value is null) return;
+        var currency = _currencies.GetValueOrDefault(value);
+        if (currency == CurrencyInfo.Preferred) return;
+        CurrencyInfo.Preferred = currency;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CurrencyFile)!);
+            File.WriteAllText(CurrencyFile, value);
+        }
+        catch (Exception ex)
+        {
+            Status = $"Could not remember the currency: {ex.Message}";
+        }
+
+        ApplyFilter();
+        OnModeChanged(Mode); // reopen the editor so it shows the new currency
     }
 
     partial void OnSearchTextChanged(string value) => ApplyFilter();
@@ -511,7 +556,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var scale = _layout.Attributes.Scale;
 
         var sb = new StringBuilder();
-        sb.AppendLine(string.Join(",", new[] { "Name", "Club", "Nation", "Born", "Age", "CA", "PA", "Best positions", "Wage GBP/wk", "Contract expires", "Role", "Role %" }
+        sb.AppendLine(string.Join(",", new[] { "Name", "Club", "Nation", "Born", "Age", "CA", "PA", "Best positions", $"Wage {CurrencyInfo.Preferred?.Symbol ?? "GBP"}/wk", "Contract expires", "Role", "Role %" }
             .Concat(attributeNames).Concat(positionNames.Select(n => "Pos " + n))));
         foreach (var r in Players)
         {

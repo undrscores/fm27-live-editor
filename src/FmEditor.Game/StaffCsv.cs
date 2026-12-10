@@ -13,7 +13,7 @@ public static class StaffCsv
             .Except(attributes).ToArray();   // Adaptability is already an attribute column
 
         var sb = new StringBuilder();
-        sb.AppendLine(string.Join(",", new[] { "Name", "Nation", "Born", "Age", "Wage GBP/wk", "Contract expires" }
+        sb.AppendLine(string.Join(",", new[] { "Name", "Nation", "Born", "Age", $"Wage {CurrencyInfo.Preferred?.Symbol ?? "GBP"}/wk", "Contract expires" }
             .Concat(attributes).Concat(traits)));
 
         foreach (var (summary, age) in rows)
@@ -25,7 +25,7 @@ public static class StaffCsv
                 Escape(summary.Name), Escape(summary.Nation),
                 summary.DateOfBirth?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "",
                 age?.ToString(CultureInfo.InvariantCulture) ?? "",
-                contract?.BaseWage.ToString(CultureInfo.InvariantCulture) ?? "",
+                (CurrencyInfo.Preferred is null ? contract?.BaseWage : contract?.Wage)?.ToString(CultureInfo.InvariantCulture) ?? "",
                 contract?.Expiry?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "",
             };
             cells.AddRange(attributes.Select(n => staff.GroupFor(n).Get(n).ToString(CultureInfo.InvariantCulture)));

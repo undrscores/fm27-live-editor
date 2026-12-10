@@ -52,7 +52,7 @@ public sealed class ContractView
         nint team = FmText.Pointer(memory, address + layout.Contract["team"]);
         nint club = team == 0 ? 0 : FmText.Pointer(memory, team + layout.Team["club"]);
         nint nation = club == 0 ? 0 : FmText.Pointer(memory, club + layout.Club["nation"]);
-        var currency = CurrencyInfo.FromNation(memory, layout, nation);
+        var currency = CurrencyInfo.Preferred ?? CurrencyInfo.FromNation(memory, layout, nation);
         Rate = currency.Rate;
         CurrencySymbol = currency.Symbol;
         CurrencyName = currency.Name;

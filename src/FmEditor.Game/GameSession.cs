@@ -16,7 +16,7 @@ public sealed class GameSession : IDisposable
     public string? GameBuild => BuildFromPackage(Process.PackageFullName);
 
     /// <summary>True when the game is known to be a different version from the one the layout was made for.</summary>
-    public bool IsBuildMismatch => GameBuild is { } build && build != Layout.Build;
+    public bool IsBuildMismatch => GameBuild is { } build && build != Layout.Build && !Layout.AlsoVerified.Contains(build);
 
     /// <summary>"Name_0.9.2667.0_x64__publisher" → "0.9.2667.0".</summary>
     public static string? BuildFromPackage(string? packageFullName) =>
@@ -134,6 +134,13 @@ public sealed class GameSession : IDisposable
     /// <summary>Lists every club object (24k in a full database: men's and women's clubs and national teams' clubs).</summary>
     public IReadOnlyList<nint> FindClubs() =>
         Layout.Club.ClassName is { } cls && VtableOf(cls) is { } vt ? FindObjects(vt) : [];
+
+    /// <summary>Every currency the game knows, one per name, with its rate against the stored base currency.</summary>
+    public IReadOnlyList<CurrencyInfo> FindCurrencies() =>
+        Layout.Currency.ClassName is { } cls && VtableOf(cls) is { } vt
+            ? FindObjects(vt).Select(a => CurrencyInfo.FromRecord(Process, Layout, a))
+                .Where(c => c.Name.Length > 0).DistinctBy(c => c.Name).OrderBy(c => c.Name).ToList()
+            : [];
 
     public void Dispose() => Process.Dispose();
 }

@@ -1,6 +1,7 @@
 {
   "game": "FM27",
   "build": "0.9.2562.0",
+  "alsoVerified": ["0.9.2667.0"],
   "store": "Game Pass",
   "module": "game_plugin.dll",
   "notes": [

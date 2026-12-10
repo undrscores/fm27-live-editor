@@ -368,6 +368,11 @@
                     <TextBlock Text="In-game date" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBox Width="90" Text="{Binding GameDateText, UpdateSourceTrigger=LostFocus}"/>
                 </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0"
+                            ToolTip="Pick the currency set in FM's preferences. All wages and balances are then shown and typed in it.">
+                    <TextBlock Text="Currency" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <ComboBox Width="170" Height="28" ItemsSource="{Binding CurrencyOptions}" SelectedItem="{Binding SelectedCurrency}"/>
+                </StackPanel>
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"/>
             </DockPanel>
@@ -474,7 +479,7 @@
                                 <DataGridTextColumn Header="Pos" Binding="{Binding Positions}" Width="*"/>
                                 <DataGridTextColumn Header="CA" Binding="{Binding CA}" Width="42"/>
                                 <DataGridTextColumn Header="PA" Binding="{Binding PA}" Width="42"/>
-                                <DataGridTextColumn Header="Wage £" Binding="{Binding Wage}" Width="62"/>
+                                <DataGridTextColumn Header="Wage/wk" Binding="{Binding Wage}" Width="72"/>
                                 <DataGridTextColumn Header="Expires" Binding="{Binding Expires}" Width="66"/>
                                 <DataGridTextColumn Header="Role" Binding="{Binding RoleName}" Width="1.5*"/>
                                 <DataGridTextColumn Header="%" Binding="{Binding RoleScore, StringFormat=N0}" Width="42"/>

@@ -12,7 +12,7 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Area | What you can do | Status |
 |---|---|---|
 | Attach | One click; finds the game and all classes by RTTI name (survives small patches) | ✅ |
-| In-game date | Estimated from the newest contract signing, editable in the top bar; ages use it | 🔶 estimate |
+| In-game date | Estimated from the newest contract signing, editable in the top bar; ages use it | ✅ matched the game |
 | Player list | ~56k players in under a second. Sort by name, age, club, best positions, CA, PA | ✅ |
 | Search & filters | Name / club / nation search, position (15+), max age, min CA, min PA, **Wonderkids** preset | ✅ |
 | Export | Filtered player or staff list to CSV with every named attribute (players: incl. hidden and position ratings) | ✅ |
@@ -25,7 +25,7 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Quick actions | Attributes ±1, PA 200, CA = PA, ideal hidden attributes | ✅ |
 | Undo | Exact per-session revert of every player/staff you opened | ✅ |
 | Staff | ~55k staff: list, search, edit 21 of 22 attributes (Coaching / Mental / Knowledge / Scouting / Medical tabs) and personality | ✅ Determination not located yet |
-| Contracts | Weekly wage (edited in the club's own currency) and expiry date, for players and staff. Wage and "Expires by" in the list and filters; CSV export | ✅ confirmed in game (FM rounds the wage it displays) |
+| Contracts | Weekly wage (in the currency you pick in the top bar, or the club's own) and expiry date, for players and staff. Wage and "Expires by" in the list and filters; CSV export | ✅ confirmed in game (FM rounds the wage it displays) |
 | Bonuses, release clause, squad status | Fields are visible in `db::FULL_CONTRACT` (`+0x24`…`+0x60`) but not named yet | 🔜 |
 | Clubs | Clubs tab: search all clubs, see and edit the **overall balance** in the club's own currency (+1M / +10M / +100M / clear debt, exact revert). Confirmed in game | ✅ |
 | Transfer, wage and scouting budgets | Wage budget/total are found in the finance records, but FM does not read those copies; the real source is not found | 🔜 |
@@ -39,7 +39,7 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 - **Revert changes** and mass-edit undo only cover the current attach.
 
 ## Requirements
-- Windows 10/11 and FM27. The tested target is Xbox / PC Game Pass build 0.9.2562.0.
+- Windows 10/11 and FM27. The tested target is Xbox / PC Game Pass builds 0.9.2562.0 and 0.9.2667.0.
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Administrator rights, which are needed to read and write another process's memory. The app asks for them itself.
 
