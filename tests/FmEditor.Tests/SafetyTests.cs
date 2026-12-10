@@ -37,9 +37,9 @@ public class SafetyTests
         var store = new OriginalStore();
         int potential = player.PotentialAbility.Get();   // 0 in the fixture, below the field's minimum of 1
 
-        store.Remember(player.Address, () => MassFields.Snapshot(player));
+        store.Remember(player);
         player.PotentialAbility.Set(150);
-        store.Remember(player.Address, () => MassFields.Snapshot(player));   // must not replace the original
+        store.Remember(player);   // must not replace the original
         store.Revert(player.Address);
 
         Assert.Equal(potential, player.PotentialAbility.Get());
@@ -50,7 +50,7 @@ public class SafetyTests
     {
         var (_, player) = PlayerTests.Build();
         var store = new OriginalStore();
-        store.Remember(player.Address, () => MassFields.Snapshot(player));
+        store.Remember(player);
         player.PotentialAbility.Set(150);
 
         store.Clear();

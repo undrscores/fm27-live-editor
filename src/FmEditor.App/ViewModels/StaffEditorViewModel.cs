@@ -25,7 +25,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
         _status = status;
 
         _originals = originals;
-        originals.Remember(_staff.Address, () => MassFields.Snapshot(_staff));
+        originals.Remember(_staff);
 
         FullName = summary.Name;
         Contract = ContractViewModel.TryCreate(_staff.Contract, status);

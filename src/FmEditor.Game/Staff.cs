@@ -16,6 +16,9 @@ public sealed class Staff
 
     public nint Address { get; }
 
+    /// <summary>False once this address holds something else (another save was loaded).</summary>
+    public bool IsCurrent => _guard.IsCurrent;
+
     /// <summary>
     /// 26 staff attributes (stored ×5). 19 are named; the rest never appear in FM's UI.
     /// This group starts at the same address as <see cref="Tendencies"/> and spans both blocks (52 bytes),
@@ -66,6 +69,9 @@ public sealed class Staff
 
 public sealed record StaffSummary(Staff Staff, int PersonId, string Name, string Nation, DateOnly? DateOfBirth)
 {
+    /// <summary>The club their contract is with; empty for staff without a job.</summary>
+    public string Club { get; init; } = "";
+
     public int? AgeOn(DateOnly date)
     {
         if (DateOfBirth is not { } dob) return null;
@@ -78,7 +84,7 @@ public sealed record StaffSummary(Staff Staff, int PersonId, string Name, string
 /// <summary>Builds staff rows with one read per object and cached shared strings (see <see cref="PlayerIndex"/>).</summary>
 public static class StaffIndex
 {
-    public static List<StaffSummary> Build(IMemory memory, GameLayout layout, IReadOnlyList<Staff> staff)
+    public static List<StaffSummary> Build(IMemory memory, GameLayout layout, IReadOnlyList<Staff> staff, nint contractVtable = 0)
     {
         var s = layout.Staff;
         var strings = new ConcurrentDictionary<nint, string>();
@@ -98,7 +104,16 @@ public static class StaffIndex
             ushort year = BitConverter.ToUInt16(buf, s["dateOfBirth"] + 2);
             DateOnly? dob = year is > 1900 and < 2200 && day is >= 1 and <= 366 ? new DateOnly(year, 1, 1).AddDays(day - 1) : null;
 
-            result[i] = new StaffSummary(staff[i], BitConverter.ToInt32(buf, s["personId"]), name, nationName, dob);
+            string club = "";
+            nint contract = Ptr(s["contract"]);
+            if (contract != 0 && (contractVtable == 0 || FmText.Pointer(memory, contract) == contractVtable))
+            {
+                nint team = FmText.Pointer(memory, contract + layout.Contract["team"]);
+                nint clubAddress = team == 0 ? 0 : FmText.Pointer(memory, team + layout.Team["club"]);
+                if (clubAddress != 0) club = Cached(clubAddress + layout.Club["name"]);
+            }
+
+            result[i] = new StaffSummary(staff[i], BitConverter.ToInt32(buf, s["personId"]), name, nationName, dob) { Club = club };
             return buf;
         }, _ => { });
 

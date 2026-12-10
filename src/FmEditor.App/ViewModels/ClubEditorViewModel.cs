@@ -31,7 +31,7 @@ public sealed partial class ClubEditorViewModel : ObservableObject
         Name = club.Name;
         Details = club.NationName;
         _originals = originals;
-        originals.Remember(club.Address, () => MassFields.Snapshot(club));
+        originals.Remember(club);
         Refresh();
     }
 

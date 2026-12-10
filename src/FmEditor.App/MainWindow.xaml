@@ -47,48 +47,10 @@
             </Setter>
         </Style>
 
-        <Style x:Key="List" TargetType="DataGrid">
-            <Setter Property="AutoGenerateColumns" Value="False"/>
-            <Setter Property="IsReadOnly" Value="True"/>
-            <Setter Property="HeadersVisibility" Value="Column"/>
-            <Setter Property="SelectionMode" Value="Single"/>
-            <Setter Property="GridLinesVisibility" Value="None"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="RowBackground" Value="{StaticResource Panel}"/>
-            <Setter Property="AlternatingRowBackground" Value="{StaticResource PanelAlt}"/>
-            <Setter Property="Foreground" Value="{StaticResource Text}"/>
-            <Setter Property="EnableRowVirtualization" Value="True"/>
-            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
-            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
-            <Setter Property="ColumnHeaderStyle">
-                <Setter.Value>
-                    <Style TargetType="DataGridColumnHeader">
-                        <Setter Property="Background" Value="{StaticResource Panel}"/>
-                        <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-                        <Setter Property="Padding" Value="8,4"/>
-                        <Setter Property="BorderThickness" Value="0"/>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="CellStyle">
-                <Setter.Value>
-                    <Style TargetType="DataGridCell">
-                        <Setter Property="BorderThickness" Value="0"/>
-                        <Setter Property="Padding" Value="8,4"/>
-                        <Style.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Background" Value="{StaticResource Accent}"/>
-                                <Setter Property="Foreground" Value="White"/>
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
         <!-- Tabs of 1–20 fields, used by both editors -->
         <Style x:Key="FieldTabs" TargetType="TabControl">
+            <Setter Property="IsSynchronizedWithCurrentItem" Value="True"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="{StaticResource Border}"/>
             <Setter Property="ItemContainerStyle">
@@ -329,7 +291,7 @@
                 </DockPanel>
                 <Border DockPanel.Dock="Top" Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}"
-                               Text="Staff attributes use FM's 1–20 scale (FM shows them as words, e.g. 12–14 = Good, 19–20 = Outstanding). Authority and Determination aren't located yet. The Unmapped tab holds bytes FM doesn't show."/>
+                               Text="Staff attributes use FM's 1–20 scale (FM shows them as words, e.g. 12–14 = Good, 19–20 = Outstanding). Determination isn't located yet. The Unmapped tab holds bytes FM doesn't show."/>
                 </Border>
                 <ContentControl DockPanel.Dock="Top" Content="{Binding Contract}"/>
 
@@ -363,6 +325,9 @@
             <DockPanel>
                 <Button DockPanel.Dock="Left" Content="Attach to FM27" Style="{StaticResource AccentButton}" Command="{Binding AttachCommand}"/>
                 <TextBlock DockPanel.Dock="Left" Text="FM27 Live Editor" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="12,0"/>
+                <Button DockPanel.Dock="Right" Content="Changes…" Click="ShowChanges" Margin="12,0,0,0" ToolTip="Everything edited since you attached, with one-click revert"/>
+                <CheckBox DockPanel.Dock="Right" Content="Auto-attach" IsChecked="{Binding AutoAttach}" Margin="12,0,0,0" VerticalAlignment="Center"
+                          ToolTip="Connect by itself when FM27 has a save loaded, and again after you load another"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0"
                             ToolTip="Estimated from the newest contract in the save. Correct it if it is off; ages use this date.">
                     <TextBlock Text="In-game date" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -402,11 +367,11 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="60"/>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Margin="0,0,6,0">
-                            <TextBlock Style="{StaticResource Label}" Text="Search name, club or nation"/>
+                            <TextBlock Style="{StaticResource Label}" Text="{Binding SearchLabel}"/>
                             <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Width="110" Margin="0,0,6,0"
@@ -414,9 +379,15 @@
                             <TextBlock Style="{StaticResource Label}" Text="Position (15+)"/>
                             <ComboBox ItemsSource="{Binding PositionOptions}" SelectedItem="{Binding Position}" Height="28"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Margin="0,0,6,0">
-                            <TextBlock Style="{StaticResource Label}" Text="Max age"/>
-                            <TextBox Text="{Binding MaxAge, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                            <StackPanel Width="54" Margin="0,0,6,0">
+                                <TextBlock Style="{StaticResource Label}" Text="Min age"/>
+                                <TextBox Text="{Binding MinAge, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            </StackPanel>
+                            <StackPanel Width="54" Margin="0,0,6,0">
+                                <TextBlock Style="{StaticResource Label}" Text="Max age"/>
+                                <TextBox Text="{Binding MaxAge, UpdateSourceTrigger=PropertyChanged, Delay=300}"/>
+                            </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="3" Orientation="Horizontal"
                                     Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
@@ -454,8 +425,20 @@
                                   ToolTip="With a role chosen, only list players who can play that role's position (rated 12 or more)"/>
                     </Grid>
 
+                    <!-- My club and shortlist (players and staff) -->
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,2,10,2"
+                                Visibility="{Binding CanShortlist, Converter={StaticResource Visible}}">
+                        <TextBlock Text="My club" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox Width="240" Height="28" ItemsSource="{Binding ClubNames}" SelectedItem="{Binding SelectedMyClub}"
+                                  ToolTip="The club you manage. Open the list and start typing to jump to it.">
+                            <ComboBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ComboBox.ItemsPanel>
+                        </ComboBox>
+                        <CheckBox Content="Only my club" IsChecked="{Binding OnlyMyClub}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        <CheckBox Content="Shortlist only" IsChecked="{Binding ShortlistOnly}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+
                     <WrapPanel DockPanel.Dock="Top" Margin="10,4,10,6">
-                        <Button Style="{StaticResource SmallButton}" Content="Wonderkids (≤19, PA 150+)" Command="{Binding WonderkidsCommand}"/>
+                        <Button Style="{StaticResource SmallButton}" Content="Wonderkids (≤19, PA 150+)" Command="{Binding WonderkidsCommand}" Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
                         <Button Style="{StaticResource SmallButton}" Content="Clear filters" Command="{Binding ClearFiltersCommand}"/>
                         <Button Style="{StaticResource SmallButton}" Content="Mass edit…" Command="{Binding ToggleMassEditCommand}"
                                 ToolTip="Change one thing for everyone in the list below, e.g. +1 to all technical attributes of the players you filtered"/>
@@ -470,9 +453,10 @@
                     <TextBlock DockPanel.Dock="Bottom" Margin="10,4,10,8" Foreground="{StaticResource Muted}" FontSize="11" Text="{Binding ListCountText}"/>
 
                     <Grid>
-                        <DataGrid Style="{StaticResource List}" ItemsSource="{Binding Players}" SelectedItem="{Binding SelectedPlayer}"
+                        <DataGrid x:Name="PlayerList" Style="{StaticResource List}" ItemsSource="{Binding Players}" SelectedItem="{Binding SelectedPlayer}"
                                   Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}">
                             <DataGrid.Columns>
+                                <DataGridTextColumn Header="★" Binding="{Binding Mark.Star}" Width="28" SortMemberPath="Mark.Star"/>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
                                 <DataGridTextColumn Header="Age" Binding="{Binding Age}" Width="42"/>
                                 <DataGridTextColumn Header="Club" Binding="{Binding Club}" Width="1.6*"/>
@@ -485,16 +469,18 @@
                                 <DataGridTextColumn Header="%" Binding="{Binding RoleScore, StringFormat=N0}" Width="42"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <DataGrid Style="{StaticResource List}" ItemsSource="{Binding Staff}" SelectedItem="{Binding SelectedStaff}"
+                        <DataGrid x:Name="StaffList" Style="{StaticResource List}" ItemsSource="{Binding Staff}" SelectedItem="{Binding SelectedStaff}"
                                   Visibility="{Binding IsStaffMode, Converter={StaticResource Visible}}">
                             <DataGrid.Columns>
+                                <DataGridTextColumn Header="★" Binding="{Binding Mark.Star}" Width="28" SortMemberPath="Mark.Star"/>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
                                 <DataGridTextColumn Header="Age" Binding="{Binding Age}" Width="42"/>
                                 <DataGridTextColumn Header="Nation" Binding="{Binding Nation}" Width="*"/>
+                                <DataGridTextColumn Header="Club" Binding="{Binding Club}" Width="1.6*"/>
                                 <DataGridTextColumn Header="ID" Binding="{Binding PersonId}" Width="70"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <DataGrid Style="{StaticResource List}" ItemsSource="{Binding Clubs}" SelectedItem="{Binding SelectedClub}"
+                        <DataGrid x:Name="ClubList" Style="{StaticResource List}" ItemsSource="{Binding Clubs}" SelectedItem="{Binding SelectedClub}"
                                   Visibility="{Binding IsClubsMode, Converter={StaticResource Visible}}">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Club" Binding="{Binding Name}" Width="2*"/>
@@ -523,7 +509,28 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
-                    <ContentControl Content="{Binding Editor}"/>
+                    <DockPanel>
+                        <WrapPanel DockPanel.Dock="Top" Margin="16,12,16,0" Visibility="{Binding CanShortlist, Converter={StaticResource Visible}}">
+                            <WrapPanel.Style>
+                                <Style TargetType="WrapPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Editor}" Value="{x:Null}">
+                                            <Setter Property="IsEnabled" Value="False"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </WrapPanel.Style>
+                            <Button Style="{StaticResource SmallButton}" Content="{Binding ShortlistLabel}" Command="{Binding ToggleShortlistCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="Set as my club" Command="{Binding SetAsMyClubCommand}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="Pick for compare" Command="{Binding PickForCompareCommand}"
+                                    Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
+                            <Button Style="{StaticResource SmallButton}" Content="{Binding CompareLabel}" Click="ShowComparison" IsEnabled="{Binding CanCompare}"
+                                    Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
+                        </WrapPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ContentControl Content="{Binding Editor}"/>
+                        </ScrollViewer>
+                    </DockPanel>
                 </Grid>
             </Border>
         </Grid>

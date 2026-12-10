@@ -10,10 +10,14 @@ namespace FmEditor.Game;
 public sealed class ClubView
 {
     private readonly IMemory _memory;
+    private readonly ObjectGuard _guard;
     private readonly GameLayout _layout;
     private readonly nint _finance;
 
     public nint Address { get; }
+
+    /// <summary>False once this address holds something else (another save was loaded).</summary>
+    public bool IsCurrent => _guard.IsCurrent;
     public string Name { get; }
     public string NationName { get; }
     public CurrencyInfo Currency { get; }
@@ -29,7 +33,7 @@ public sealed class ClubView
 
     public ClubView(IMemory memory, GameLayout layout, nint address, nint finance)
     {
-        _memory = ObjectGuard.Remember(memory, address, address + layout.Club["name"], address + layout.Club["finance"], finance);
+        _memory = _guard = ObjectGuard.Remember(memory, address, address + layout.Club["name"], address + layout.Club["finance"], finance);
         _layout = layout;
         _finance = finance;
         Address = address;

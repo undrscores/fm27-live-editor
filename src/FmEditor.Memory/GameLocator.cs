@@ -18,8 +18,8 @@ public static class GameLocator
         }
 
         var all = Process.GetProcesses();
-        return all.FirstOrDefault(p => WindowTitle(p).Contains("Football Manager", StringComparison.OrdinalIgnoreCase))
-            ?? all.FirstOrDefault(p => p.ProcessName.Equals("fm", StringComparison.OrdinalIgnoreCase));
+        return all.FirstOrDefault(p => p.ProcessName.Equals("fm", StringComparison.OrdinalIgnoreCase))
+            ?? all.FirstOrDefault(p => WindowTitle(p).Contains("Football Manager", StringComparison.OrdinalIgnoreCase));
     }
 
     public static string WindowTitle(Process p)

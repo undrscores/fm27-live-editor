@@ -13,6 +13,11 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 |---|---|---|
 | Attach | One click; finds the game and all classes by RTTI name (survives small patches) | ✅ |
 | In-game date | Estimated from the newest contract signing, editable in the top bar; ages use it | ✅ matched the game |
+| Finding people | Pick **your club** and show only it; **shortlist** players and staff; search ignores accents; minimum and maximum age; staff list has a Club column | ✅ |
+| Compare | Pick one player, select another, and see every value side by side with the better one highlighted | ✅ |
+| Change history | **Changes…** lists everything edited since you attached, with revert for one or all | ✅ |
+| Auto-attach | Connects once a save has loaded, and again after you load another (can be turned off) | ✅ |
+| Remembered setup | Filters, sort order, window size, currency, your club and shortlist are kept between runs | ✅ |
 | Player list | ~56k players in under a second. Sort by name, age, club, best positions, CA, PA | ✅ |
 | Search & filters | Name / club / nation search, position (15+), max age, min CA, min PA, **Wonderkids** preset | ✅ |
 | Export | Filtered player or staff list to CSV with every named attribute (players: incl. hidden and position ratings) | ✅ |
@@ -53,7 +58,7 @@ Prebuilt zips will appear under Releases once a version is tagged. To build it y
    dotnet build -c Release
    .\src\FmEditor.App\bin\Release\net8.0-windows\FmEditor.exe
    ```
-3. Click **Attach to FM27**, pick a player, and move the sliders. Reopen the player's screen in FM to see changes.
+3. The editor attaches by itself (or click **Attach to FM27**); pick a player and move the sliders. Reopen the player's screen in FM to see changes.
 
 ## Continuous integration
 GitHub Actions builds the solution and runs the test suite on Windows for every push and pull request.
