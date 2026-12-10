@@ -10,33 +10,22 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     /// <summary>Tabs as FM shows them (shared with mass edit). "Adaptability" lives in the personality block, Authority and Working With Youngsters in the tendency bytes.</summary>
     private static readonly (string Title, string[] Names)[] Tabs = StaffFieldGroups.Tabs;
 
-    private static readonly Dictionary<nint, (byte[] Block, byte[] Personality)> Originals = new();
-
-    /// <summary>Remembers a staff member's untouched values (used by mass edit so Revert still goes back to the true original).</summary>
-    public static void CaptureOriginal(Staff staff)
-    {
-        if (!Originals.ContainsKey(staff.Address)) Originals[staff.Address] = (staff.Attributes.ReadAll(), staff.Personality.ReadAll());
-        ContractViewModel.CaptureOriginal(staff.Contract);
-    }
-
     private readonly Staff _staff;
     private readonly Action<string> _status;
-    private readonly (byte[] Block, byte[] Personality) _original;
+    private readonly OriginalStore _originals;
 
     public string FullName { get; }
     public string Details { get; }
     public IReadOnlyList<FieldCategoryViewModel> Categories { get; }
     public ContractViewModel? Contract { get; }
 
-    public StaffEditorViewModel(StaffSummary summary, Action<string> status)
+    public StaffEditorViewModel(StaffSummary summary, OriginalStore originals, Action<string> status)
     {
         _staff = summary.Staff;
         _status = status;
 
-        // Attributes.ReadAll covers the whole block (tendencies + attributes), so one snapshot restores both.
-        if (!Originals.TryGetValue(_staff.Address, out var saved))
-            Originals[_staff.Address] = saved = (_staff.Attributes.ReadAll(), _staff.Personality.ReadAll());
-        _original = saved;
+        _originals = originals;
+        originals.Remember(_staff.Address, () => MassFields.Snapshot(_staff));
 
         FullName = summary.Name;
         Contract = ContractViewModel.TryCreate(_staff.Contract, status);
@@ -57,8 +46,6 @@ public sealed partial class StaffEditorViewModel : ObservableObject
             .ToList()));
         Categories = categories;
     }
-
-
 
     public IReadOnlyList<string> PersonalityPresetNames { get; } = PersonalityPresets.All.Select(p => p.Name).ToList();
 
@@ -90,9 +77,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     {
         try
         {
-            _staff.Attributes.WriteAll(_original.Block);
-            _staff.Personality.WriteAll(_original.Personality);
-            Contract?.Revert();
+            _originals.Revert(_staff.Address);
             Refresh();
             _status($"Reverted {FullName} to how they were when first opened.");
         }

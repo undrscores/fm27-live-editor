@@ -59,6 +59,18 @@ if (args[0] == "clubs")
         Console.WriteLine($"  {c.Name,-34} {c.Nation,-16} {c.Currency.Symbol}{c.Balance,16:N0}   (stored £{c.BaseBalance:N0})  0x{c.Address:X}");
     return 0;
 }
+if (args[0] == "date")
+{
+    // date: the in-game date as the editor estimates it, with the newest contract signing dates behind it.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    var rows = FmEditor.Game.PlayerIndex.Build(session.Process, layout, session.FindPlayers(), session.VtableOf(layout.Contract.ClassName!) ?? 0);
+    Console.WriteLine($"Game version {session.GameBuild ?? "unknown"} (layout {layout.Build}).");
+    Console.WriteLine($"Estimated date: {FmEditor.Game.GameDate.Estimate(rows.Select(r => r.ContractSigned)):dd/MM/yyyy}");
+    foreach (var g in rows.Where(r => r.ContractSigned is not null).GroupBy(r => r.ContractSigned!.Value).OrderByDescending(g => g.Key).Take(8))
+        Console.WriteLine($"  signed {g.Key:dd/MM/yyyy}: {g.Count():N0}");
+    return 0;
+}
 if (args[0] == "findseq")
     return FindSeq(options.GetValueOrDefault("values") ?? "", options);
 if (args[0] == "contract")
@@ -272,7 +284,7 @@ static int PlayersCommand(Dictionary<string, string> options)
         Console.WriteLine($"0x{p.Address:X12}  #{p.PersonId,-8} {p.FullName,-32} born {p.DateOfBirth?.ToString("dd/MM/yyyy") ?? "?"}");
         if (filter is null) continue;
 
-        foreach (var group in new[] { ("Attributes", p.Attributes), ("Positions", p.Positions), ("Personality (unverified)", p.Personality) })
+        foreach (var group in new[] { ("Attributes", p.Attributes), ("Positions", p.Positions), ("Personality", p.Personality) })
         {
             var values = group.Item2.Names.Select(n => $"{n} {group.Item2.Get(n)}");
             Console.WriteLine($"    {group.Item1}: {string.Join(", ", values)}");

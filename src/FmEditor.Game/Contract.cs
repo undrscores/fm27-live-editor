@@ -28,6 +28,19 @@ public sealed class ContractView
         return new ContractView(memory, layout, address);
     }
 
+    /// <summary>
+    /// Opens the contract an owner points to at <paramref name="pointerField"/>. Writes are refused once the owner has
+    /// been replaced or points to another contract.
+    /// </summary>
+    public static ContractView? TryOpen(IMemory memory, GameLayout layout, ObjectGuard owner, nint pointerField)
+    {
+        nint address = FmText.Pointer(memory, pointerField);
+        var guard = new ObjectGuard(memory, () => owner.IsCurrent
+            && FmText.Pointer(memory, pointerField) == address
+            && Rtti.GetClassName(memory, address) == layout.Contract.ClassName);
+        return TryOpen(guard, layout, address);
+    }
+
     /// <summary>Opens without checking the class (for tests and callers that already know).</summary>
     public ContractView(IMemory memory, GameLayout layout, nint address)
     {

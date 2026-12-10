@@ -12,9 +12,10 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Area | What you can do | Status |
 |---|---|---|
 | Attach | One click; finds the game and all classes by RTTI name (survives small patches) | ✅ |
+| In-game date | Estimated from the newest contract signing, editable in the top bar; ages use it | 🔶 estimate |
 | Player list | ~56k players in under a second. Sort by name, age, club, best positions, CA, PA | ✅ |
 | Search & filters | Name / club / nation search, position (15+), max age, min CA, min PA, **Wonderkids** preset | ✅ |
-| Export | Filtered list to CSV with every attribute (incl. hidden) and position rating | ✅ |
+| Export | Filtered player or staff list to CSV with every named attribute (players: incl. hidden and position ratings) | ✅ |
 | Player attributes | All 36 visible + 11 goalkeeping + 5 **hidden** attributes, left/right foot | ✅ |
 | Positions | All 15 position ratings (1–20) | ✅ |
 | Ability | **Current / Potential Ability** (CA/PA) | ✅ |
@@ -32,12 +33,19 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Mass edit | "Mass edit…" on the Players, Staff and Clubs lists: change one thing for everyone in the list as filtered (add, subtract, set, multiply by %, raise to at least, cap at most). Two-click confirmation with a real before → after example, one-click undo. Confirmed in game | ✅ |
 | Role ratings | 32 roles scored 0–100 from their key (3x) and preferable (1x) attributes. Every player gets a best role (among positions they can play); pick a role to rank everyone for it, filter by minimum rating, "needs the position (12+)" toggle; the editor lists a player's six best roles; CSV export. **An estimate**: FM and Genie Scout use their own internal formulas | ✅ |
 
+## Safety
+- Before every write the editor checks that the address still holds the same player, staff member, club or contract. If you load another save, it refuses to write until you click **Attach** again.
+- If the game's version differs from the one the layout was made for, it asks before allowing any edit.
+- **Revert changes** and mass-edit undo only cover the current attach.
+
 ## Requirements
 - Windows 10/11 and FM27. The tested target is Xbox / PC Game Pass build 0.9.2562.0.
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Administrator rights, which are needed to read and write another process's memory. The app asks for them itself.
 
 ## Run it
+Prebuilt zips will appear under Releases once a version is tagged. To build it yourself:
+
 1. Start FM27 and load a save.
 2. Build and start the editor (a UAC prompt appears):
    ```powershell
@@ -61,8 +69,8 @@ docs/                   Reverse-engineering guide: how everything was found, and
 ```
 
 ## Contributing
-The most valuable help is **mapping more fields**: staff attribute names, personality order, contracts, finances
-and injuries. `docs/reverse-engineering.md` explains the techniques: value scans, RTTI, statistics across all
+The most valuable help is **mapping more fields**: transfer and wage budgets, staff Determination, contract bonuses
+and clauses, and injuries. `docs/reverse-engineering.md` explains the techniques: value scans, RTTI, statistics across all
 players, and test edits. When FM updates, a new `layouts/fm27-<build>.json` is usually all that's needed.
 
 ## License

@@ -12,6 +12,16 @@ public sealed class GameSession : IDisposable
     public GameLayout Layout { get; }
     public ModuleInfo Module { get; }
 
+    /// <summary>The running game's version, e.g. "0.9.2667.0"; null when it can't be told (not a Store package).</summary>
+    public string? GameBuild => BuildFromPackage(Process.PackageFullName);
+
+    /// <summary>True when the game is known to be a different version from the one the layout was made for.</summary>
+    public bool IsBuildMismatch => GameBuild is { } build && build != Layout.Build;
+
+    /// <summary>"Name_0.9.2667.0_x64__publisher" → "0.9.2667.0".</summary>
+    public static string? BuildFromPackage(string? packageFullName) =>
+        packageFullName?.Split('_') is [_, var version, ..] ? version : null;
+
     public nint PlayerVtable => _vtables[Layout.Player.ClassName!];
     public nint PlayingDataVtable => _vtables[Layout.PlayingData.ClassName!];
 

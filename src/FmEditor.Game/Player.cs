@@ -6,6 +6,7 @@ namespace FmEditor.Game;
 public sealed class Player
 {
     private readonly IMemory _memory;
+    private readonly ObjectGuard _guard;
     private readonly GameLayout _layout;
 
     public nint Address { get; }
@@ -31,6 +32,10 @@ public sealed class Player
         Address = address;
 
         var p = layout.Player;
+        // Writes are refused once this address stops holding the same player.
+        _guard = ObjectGuard.Remember(memory, address, address + p["personId"], address + p["firstName"],
+            address + p["lastName"], address + p["dateOfBirth"]);
+        memory = _guard;
         nint playingData = address + p["playingData"];
         Attributes = new FieldGroup(memory, playingData + layout.PlayingData["attributes"], layout.Attributes);
         Positions = new FieldGroup(memory, playingData + layout.PlayingData["positions"], layout.Positions);
@@ -55,7 +60,7 @@ public sealed class Player
     public DateOnly? DateOfBirth => ReadDate(Address + _layout.Player["dateOfBirth"]);
 
     /// <summary>The player's contract, or null when they have none (or an unusual kind, e.g. a loan record).</summary>
-    public ContractView? Contract => ContractView.TryOpen(_memory, _layout, FmText.Pointer(_memory, Address + _layout.Player["contract"]));
+    public ContractView? Contract => ContractView.TryOpen(_memory, _layout, _guard, Address + _layout.Player["contract"]);
 
     /// <summary>player -> TEAM -> CLUB, or 0 for players without a club.</summary>
     public nint ClubAddress

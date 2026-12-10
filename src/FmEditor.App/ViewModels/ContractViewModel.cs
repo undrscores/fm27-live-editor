@@ -9,14 +9,6 @@ namespace FmEditor.App.ViewModels;
 public sealed partial class ContractViewModel : ObservableObject
 {
     private static readonly string[] DateFormats = ["d/M/yyyy", "dd/MM/yyyy", "yyyy-MM-dd"];
-    private static readonly Dictionary<nint, (ushort Wage, ushort Day, ushort Year)> Originals = new();
-
-    /// <summary>Remembers a contract's untouched values (used by mass edit so Revert still goes back to the true original).</summary>
-    public static void CaptureOriginal(ContractView? contract)
-    {
-        if (contract is not null && !Originals.ContainsKey(contract.Address)) Originals[contract.Address] = contract.Snapshot();
-    }
-
     private readonly ContractView _contract;
     private readonly Action<string> _status;
     private bool _refreshing;
@@ -35,8 +27,6 @@ public sealed partial class ContractViewModel : ObservableObject
     {
         _contract = contract;
         _status = status;
-        // Remember the untouched values the first time this contract is opened, so Revert is exact.
-        if (!Originals.ContainsKey(contract.Address)) Originals[contract.Address] = contract.Snapshot();
         Refresh();
     }
 
@@ -96,23 +86,31 @@ public sealed partial class ContractViewModel : ObservableObject
     [RelayCommand]
     private void ExtendYear()
     {
-        if (_contract.Expiry is not { } expiry) { _status("This contract has no expiry date to extend."); return; }
-        _contract.SetExpiry(expiry.AddYears(1));
-        Refresh();
-        _status($"Contract extended by a year, now expires {_contract.Expiry:dd/MM/yyyy}.");
+        try
+        {
+            if (_contract.Expiry is not { } expiry) { _status("This contract has no expiry date to extend."); return; }
+            _contract.SetExpiry(expiry.AddYears(1));
+            Refresh();
+            _status($"Contract extended by a year, now expires {_contract.Expiry:dd/MM/yyyy}.");
+        }
+        catch (Exception ex)
+        {
+            _status($"Could not extend the contract: {ex.Message}");
+        }
     }
 
     [RelayCommand]
     private void DoubleWage()
     {
-        _contract.Wage = Math.Max(1, _contract.Wage) * 2;
-        Refresh();
-        _status($"Wage doubled to {Symbol}{Wage:N0} per week.");
-    }
-
-    public void Revert()
-    {
-        if (Originals.TryGetValue(_contract.Address, out var saved)) _contract.Restore(saved);
-        Refresh();
+        try
+        {
+            _contract.Wage = Math.Max(1, _contract.Wage) * 2;
+            Refresh();
+            _status($"Wage doubled to {Symbol}{Wage:N0} per week.");
+        }
+        catch (Exception ex)
+        {
+            _status($"Could not write the wage: {ex.Message}");
+        }
     }
 }

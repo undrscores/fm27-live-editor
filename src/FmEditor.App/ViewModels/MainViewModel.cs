@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FmEditor.Game;
@@ -60,7 +61,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private List<PlayerRow> _allPlayers = [];
     private List<StaffRow> _allStaff = [];
     private List<ClubRow> _allClubs = [];
-    private readonly OriginalValues _originals = new();
+    private readonly OriginalStore _originals = new();
 
     [ObservableProperty] private string _status = "Start FM27, load a save, then click Attach.";
     [ObservableProperty] private bool _isBusy;
@@ -69,6 +70,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsPlayersMode => Mode == ViewMode.Players;
     public bool IsStaffMode => Mode == ViewMode.Staff;
     public bool IsClubsMode => Mode == ViewMode.Clubs;
+    public bool CanExport => Mode != ViewMode.Clubs;
 
     [ObservableProperty] private IReadOnlyList<PlayerRow> _players = [];
     [ObservableProperty] private PlayerRow? _selectedPlayer;
@@ -120,8 +122,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _ => $"{Players.Count:N0} players · click a column header to sort",
     };
 
-    /// <summary>Ages are worked out against today's date; FM's in-game date may differ a little.</summary>
-    private static DateOnly AgeReference => DateOnly.FromDateTime(DateTime.Today);
+    /// <summary>The save's date, estimated at attach and editable; ages are worked out against it.</summary>
+    private DateOnly _gameDate = DateOnly.FromDateTime(DateTime.Today);
+    [ObservableProperty] private string _gameDateText = "";
 
     [RelayCommand]
     private async Task AttachAsync()
@@ -139,15 +142,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var layout = GameLayout.Load(layoutFile);
             var roles = RoleCatalog.Compile(layout);
 
-            var (session, players) = await Task.Run(() =>
+            var (session, players, date) = await Task.Run(() =>
             {
                 var s = GameSession.Attach(layout);
-                var rows = PlayerIndex.Build(s.Process, layout, s.FindPlayers(), s.VtableOf(layout.Contract.ClassName!) ?? 0)
-                    .Select(x => MakeRow(x, roles))
-                    .OrderByDescending(r => r.CA)
-                    .ToList();
-                return (s, rows);
+                var summaries = PlayerIndex.Build(s.Process, layout, s.FindPlayers(), s.VtableOf(layout.Contract.ClassName!) ?? 0);
+                var today = GameDate.Estimate(summaries.Select(x => x.ContractSigned)) ?? DateOnly.FromDateTime(DateTime.Today);
+                var rows = summaries.Select(x => MakeRow(x, roles, today)).OrderByDescending(r => r.CA).ToList();
+                return (s, rows, today);
             });
+
+            // Offsets are per game version: editing with the wrong ones could corrupt the save.
+            bool readOnly = session.IsBuildMismatch && MessageBox.Show(
+                $"This FM27 is version {session.GameBuild}, but the editor's memory layout was made for {layout.Build}. " +
+                "Editing may write to the wrong places.\n\nAllow editing anyway? Choose No to look without changing anything.",
+                "Different game version", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes;
+            if (readOnly)
+            {
+                session.Dispose();
+                session = GameSession.Attach(layout, write: false);
+                // Player objects hold the handle they were found with, so find them again on the read-only one.
+                players = PlayerIndex.Build(session.Process, layout, session.FindPlayers(), session.VtableOf(layout.Contract.ClassName!) ?? 0)
+                    .Select(x => MakeRow(x, roles, date)).OrderByDescending(r => r.CA).ToList();
+            }
+
+            _gameDate = date;
+            GameDateText = date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 
             _session = session;
             _layout = layout;
@@ -160,7 +179,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             // Staff load in the background so the player list is usable straight away.
             var staff = await Task.Run(() => StaffIndex.Build(session.Process, layout, session.FindStaff())
-                .Select(x => new StaffRow(x, x.AgeOn(AgeReference)))
+                .Select(x => new StaffRow(x, x.AgeOn(_gameDate)))
                 .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList());
             if (_session != session) return; // re-attached meanwhile
@@ -174,7 +193,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _allClubs = clubs;
             CreateMassEditors();
             ApplyFilter();
-            Status = $"Attached to FM27 (layout {layout.Build}). {players.Count:N0} players, {staff.Count:N0} staff and {clubs.Count:N0} clubs loaded in {sw.Elapsed.TotalSeconds:N1}s.";
+            Status = $"Attached to FM27{(readOnly ? " read-only" : "")} (layout {layout.Build}). {players.Count:N0} players, {staff.Count:N0} staff and {clubs.Count:N0} clubs loaded in {sw.Elapsed.TotalSeconds:N1}s.";
         }
         catch (Exception ex)
         {
@@ -184,6 +203,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>A corrected in-game date re-ages everyone.</summary>
+    partial void OnGameDateTextChanged(string value)
+    {
+        if (!DateOnly.TryParseExact(value.Trim(), ["d/M/yyyy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            Status = $"\"{value}\" isn't a date. Use dd/mm/yyyy.";
+            return;
+        }
+        if (date == _gameDate) return;
+
+        _gameDate = date;
+        _allPlayers = _allPlayers.Select(r => r with { Age = r.Summary.AgeOn(date) }).ToList();
+        _allStaff = _allStaff.Select(r => r with { Age = r.Summary.AgeOn(date) }).ToList();
+        ApplyFilter();
     }
 
     partial void OnSearchTextChanged(string value) => ApplyFilter();
@@ -207,6 +242,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsPlayersMode));
         OnPropertyChanged(nameof(IsStaffMode));
         OnPropertyChanged(nameof(IsClubsMode));
+        OnPropertyChanged(nameof(CanExport));
         OnPropertyChanged(nameof(ListCountText));
         OnPropertyChanged(nameof(MassEdit));
         MassEdit?.Refresh();
@@ -225,19 +261,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             new MassEditor<Player>("players", MassFields.ForPlayers(layout),
                 () => Players.Select(r => r.Summary.Player).ToList(),
                 MassFields.Snapshot, p => p.FullName,
-                p => { _originals.Capture(p); ContractViewModel.CaptureOriginal(p.Contract); }),
+                p => _originals.Remember(p.Address, () => MassFields.Snapshot(p))),
             s => Status = s, () => ReloadAsync(ViewMode.Players));
 
         _massStaff = new MassEditViewModel(
             new MassEditor<FmEditor.Game.Staff>("staff", MassFields.ForStaff(layout),
                 () => Staff.Select(r => r.Summary.Staff).ToList(),
-                MassFields.Snapshot, s => s.FullName, StaffEditorViewModel.CaptureOriginal),
+                MassFields.Snapshot, s => s.FullName, s => _originals.Remember(s.Address, () => MassFields.Snapshot(s))),
             s => Status = s, () => ReloadAsync(ViewMode.Staff));
 
         _massClubs = new MassEditViewModel(
             new MassEditor<ClubView>("clubs", MassFields.ForClubs(),
                 () => Clubs.Select(r => ClubView.TryOpen(session.Process, layout, r.Summary.Address)).OfType<ClubView>().ToList(),
-                MassFields.Snapshot, c => c.Name, ClubEditorViewModel.CaptureOriginal),
+                MassFields.Snapshot, c => c.Name, c => _originals.Remember(c.Address, () => MassFields.Snapshot(c))),
             s => Status = s, () => ReloadAsync(ViewMode.Clubs));
 
         OnPropertyChanged(nameof(MassEdit));
@@ -256,7 +292,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 nint? selected = SelectedPlayer?.Summary.Player.Address;
                 var rows = await Task.Run(() => PlayerIndex.Build(session.Process, layout, session.FindPlayers(), session.VtableOf(layout.Contract.ClassName!) ?? 0)
-                    .Select(x => MakeRow(x, _roles))
+                    .Select(x => MakeRow(x, _roles, _gameDate))
                     .OrderByDescending(r => r.CA)
                     .ToList());
                 if (_session != session) return;
@@ -301,10 +337,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Builds a list row and works out the player's best role once, so filtering stays instant.</summary>
-    private static PlayerRow MakeRow(PlayerSummary x, IReadOnlyList<CompiledRole> roles)
+    private static PlayerRow MakeRow(PlayerSummary x, IReadOnlyList<CompiledRole> roles, DateOnly today)
     {
         var (role, score) = RoleCatalog.Best(roles, x.Attributes, x.Positions);
-        return new PlayerRow(x, x.AgeOn(AgeReference))
+        return new PlayerRow(x, x.AgeOn(today))
         {
             BestRoleName = role.Name,
             BestRoleScore = score,
@@ -314,13 +350,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private object? OpenPlayer(PlayerRow row) => Open(row.Name, () => new PlayerEditorViewModel(row.Summary, _originals, s => Status = s, _roles));
-    private object? OpenStaff(StaffRow row) => Open(row.Name, () => new StaffEditorViewModel(row.Summary, s => Status = s));
+    private object? OpenStaff(StaffRow row) => Open(row.Name, () => new StaffEditorViewModel(row.Summary, _originals, s => Status = s));
 
     private object? OpenClub(ClubRow row) => Open(row.Name, () =>
     {
         var view = ClubView.TryOpen(_session!.Process, _layout!, row.Summary.Address)
             ?? throw new InvalidOperationException("this club has no finance data");
-        return new ClubEditorViewModel(view, s => Status = s);
+        return new ClubEditorViewModel(view, _originals, s => Status = s);
     });
 
     private object? Open(string name, Func<object> create)
@@ -419,9 +455,43 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ListCountText));
     }
 
+    /// <summary>Exports the currently filtered staff list with their contract, attributes and personality.</summary>
+    private void ExportStaffCsv()
+    {
+        if (_layout is null || Staff.Count == 0)
+        {
+            Status = "Nothing to export. Attach and pick some staff first.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Filter = "CSV file (*.csv)|*.csv",
+            FileName = $"fm27-staff-{DateTime.Now:yyyyMMdd-HHmm}.csv",
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        try
+        {
+            File.WriteAllText(dialog.FileName, StaffCsv.Build(_layout, Staff.Select(r => (r.Summary, r.Age))),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            Status = $"Exported {Staff.Count:N0} staff to {dialog.FileName}.";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Export failed: {ex.Message}";
+        }
+    }
+
     /// <summary>Exports the currently filtered player list with every attribute (1–20 scale) to CSV.</summary>
     [RelayCommand]
     private void ExportCsv()
+    {
+        if (IsStaffMode) ExportStaffCsv();
+        else ExportPlayerCsv();
+    }
+
+    private void ExportPlayerCsv()
     {
         if (_layout is null || Players.Count == 0)
         {
@@ -462,8 +532,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             sb.AppendLine(string.Join(",", cells));
         }
 
-        File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        Status = $"Exported {Players.Count:N0} players to {dialog.FileName}.";
+        try
+        {
+            File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            Status = $"Exported {Players.Count:N0} players to {dialog.FileName}.";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Export failed: {ex.Message}";
+        }
 
         static string Csv(string s) => s.Contains(',') || s.Contains('"') ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
     }
@@ -476,6 +553,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SelectedClub = null;
         _session?.Dispose();
         _session = null;
+        _originals.Clear();
         _allPlayers = [];
         _allStaff = [];
         _allClubs = [];

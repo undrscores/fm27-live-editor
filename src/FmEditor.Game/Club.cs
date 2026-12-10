@@ -29,7 +29,7 @@ public sealed class ClubView
 
     public ClubView(IMemory memory, GameLayout layout, nint address, nint finance)
     {
-        _memory = memory;
+        _memory = ObjectGuard.Remember(memory, address, address + layout.Club["name"], address + layout.Club["finance"], finance);
         _layout = layout;
         _finance = finance;
         Address = address;

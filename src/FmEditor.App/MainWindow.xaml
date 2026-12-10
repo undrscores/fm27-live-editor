@@ -363,6 +363,11 @@
             <DockPanel>
                 <Button DockPanel.Dock="Left" Content="Attach to FM27" Style="{StaticResource AccentButton}" Command="{Binding AttachCommand}"/>
                 <TextBlock DockPanel.Dock="Left" Text="FM27 Live Editor" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="12,0"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0"
+                            ToolTip="Estimated from the newest contract in the save. Correct it if it is off; ages use this date.">
+                    <TextBlock Text="In-game date" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Width="90" Text="{Binding GameDateText, UpdateSourceTrigger=LostFocus}"/>
+                </StackPanel>
                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"/>
             </DockPanel>
@@ -450,8 +455,8 @@
                         <Button Style="{StaticResource SmallButton}" Content="Mass edit…" Command="{Binding ToggleMassEditCommand}"
                                 ToolTip="Change one thing for everyone in the list below, e.g. +1 to all technical attributes of the players you filtered"/>
                         <Button Style="{StaticResource SmallButton}" Content="Export CSV" Command="{Binding ExportCsvCommand}"
-                                ToolTip="Export the players in this list, with all attributes, to a spreadsheet"
-                                Visibility="{Binding IsPlayersMode, Converter={StaticResource Visible}}"/>
+                                ToolTip="Export this list, with all attributes, to a spreadsheet"
+                                Visibility="{Binding CanExport, Converter={StaticResource Visible}}"/>
                     </WrapPanel>
 
                     <ContentControl DockPanel.Dock="Top" Content="{Binding MassEdit}"
