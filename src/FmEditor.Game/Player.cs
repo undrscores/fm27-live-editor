@@ -11,6 +11,9 @@ public sealed class Player
 
     public nint Address { get; }
 
+    /// <summary>False once this address holds something else (another save was loaded).</summary>
+    public bool IsCurrent => _guard.IsCurrent;
+
     public FieldGroup Attributes { get; }
     public FieldGroup Positions { get; }
     public FieldGroup Personality { get; }

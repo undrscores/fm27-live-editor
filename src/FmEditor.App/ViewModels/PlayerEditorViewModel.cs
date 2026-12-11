@@ -35,7 +35,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
         _status = status;
 
         // Remember the untouched bytes the first time this player is opened, so Revert is exact.
-        originals.Remember(_player.Address, () => MassFields.Snapshot(_player));
+        originals.Remember(_player);
 
         FullName = summary.Name;
         var parts = new[]

@@ -44,6 +44,10 @@ public sealed class ObjectGuard : IMemory
 
     public bool TryReadBytes(nint address, Span<byte> buffer) => _memory.TryReadBytes(address, buffer);
 
-    public bool TryWriteBytes(nint address, ReadOnlySpan<byte> data) =>
-        IsCurrent ? _memory.TryWriteBytes(address, data) : throw new StaleObjectException();
+    public bool TryWriteBytes(nint address, ReadOnlySpan<byte> data)
+    {
+        if (!IsCurrent) throw new StaleObjectException();
+        (_memory as WriteJournal)?.Record(this, address, data);
+        return _memory.TryWriteBytes(address, data);
+    }
 }

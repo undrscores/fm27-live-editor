@@ -10,10 +10,14 @@ namespace FmEditor.Game;
 public sealed class ClubView
 {
     private readonly IMemory _memory;
+    private readonly ObjectGuard _guard;
     private readonly GameLayout _layout;
     private readonly nint _finance;
 
     public nint Address { get; }
+
+    /// <summary>False once this address holds something else (another save was loaded).</summary>
+    public bool IsCurrent => _guard.IsCurrent;
     public string Name { get; }
     public string NationName { get; }
     public CurrencyInfo Currency { get; }
@@ -29,7 +33,7 @@ public sealed class ClubView
 
     public ClubView(IMemory memory, GameLayout layout, nint address, nint finance)
     {
-        _memory = ObjectGuard.Remember(memory, address, address + layout.Club["name"], address + layout.Club["finance"], finance);
+        _memory = _guard = ObjectGuard.Remember(memory, address, address + layout.Club["name"], address + layout.Club["finance"], finance);
         _layout = layout;
         _finance = finance;
         Address = address;
@@ -50,8 +54,40 @@ public sealed class ClubView
     public long Balance
     {
         get => (long)Math.Round(BaseBalance * Currency.Rate);
-        set => BaseBalance = (int)Math.Clamp(Math.Round(value / Currency.Rate), int.MinValue + 1, int.MaxValue);
+        set => BaseBalance = ToBase(value, int.MinValue + 1);
     }
+
+    /// <summary>The transfer budget in the base currency.</summary>
+    public int BaseTransferBudget
+    {
+        get => _memory.Read<int>(_finance + _layout.ClubFinance["transferBudget"]);
+        set => _memory.Write(_finance + _layout.ClubFinance["transferBudget"], value);
+    }
+
+    public long TransferBudget
+    {
+        get => (long)Math.Round(BaseTransferBudget * Currency.Rate);
+        set => BaseTransferBudget = ToBase(value, 0);
+    }
+
+    /// <summary>The wage budget per week in the base currency.</summary>
+    public int BaseWageBudget
+    {
+        get => _memory.Read<int>(_finance + _layout.ClubFinance["wageBudget"]);
+        set => _memory.Write(_finance + _layout.ClubFinance["wageBudget"], value);
+    }
+
+    /// <summary>The whole weekly wage budget. FM's Finances overview shows only what is left after wages.</summary>
+    public long WageBudget
+    {
+        get => (long)Math.Round(BaseWageBudget * Currency.Rate);
+        set => BaseWageBudget = ToBase(value, 0);
+    }
+
+    /// <summary>What the club currently pays in wages per week.</summary>
+    public long WageSpend => (long)Math.Round(_memory.Read<int>(_finance + _layout.ClubFinance["wageSpend"]) * Currency.Rate);
+
+    private int ToBase(long shown, int minimum) => (int)Math.Clamp(Math.Round(shown / Currency.Rate), minimum, int.MaxValue);
 
     public override string ToString() => Name;
 }

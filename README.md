@@ -13,6 +13,17 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 |---|---|---|
 | Attach | One click; finds the game and all classes by RTTI name (survives small patches) | ✅ |
 | In-game date | Estimated from the newest contract signing, editable in the top bar; ages use it | ✅ matched the game |
+| Finding people | Pick **your club** and show only it; **shortlist** players and staff; search ignores accents; minimum and maximum age; staff list has a Club column | ✅ |
+| Compare | Pick one player, select another, and see every value side by side with the better one highlighted | ✅ |
+| Change history | **Changes…** lists everything edited since you attached, with revert for one or all | ✅ |
+| Auto-attach | Connects once a save has loaded, and again after you load another (can be turned off) | ✅ |
+| Remembered setup | Filters, sort order, window size, currency, your club and shortlist are kept between runs | ✅ |
+| Layout | Drag the divider; show or hide columns; fold the ability, contract and personality sections | ✅ |
+| Shortcuts | **Ctrl+F** search, **Esc** clear filters, **F5** re-read the person, **Ctrl+Z** undo the last edit | ✅ |
+| Several at once | Ctrl/Shift-click rows to shortlist or mass edit just those; right-click for the row menu | ✅ |
+| Attribute filters | Only players with at least the values you set, e.g. Pace 15 and Finishing 14 | ✅ |
+| Copy attributes | Copy a player's attributes, positions and personality onto others | ✅ |
+| Squad overview | Your club's wage bill, average age, contracts running out and cover for each position | ✅ |
 | Player list | ~56k players in under a second. Sort by name, age, club, best positions, CA, PA | ✅ |
 | Search & filters | Name / club / nation search, position (15+), max age, min CA, min PA, **Wonderkids** preset | ✅ |
 | Export | Filtered player or staff list to CSV with every named attribute (players: incl. hidden and position ratings) | ✅ |
@@ -28,7 +39,8 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Contracts | Weekly wage (in the currency you pick in the top bar, or the club's own) and expiry date, for players and staff. Wage and "Expires by" in the list and filters; CSV export | ✅ confirmed in game (FM rounds the wage it displays) |
 | Bonuses, release clause, squad status | Fields are visible in `db::FULL_CONTRACT` (`+0x24`…`+0x60`) but not named yet | 🔜 |
 | Clubs | Clubs tab: search all clubs, see and edit the **overall balance** in the club's own currency (+1M / +10M / +100M / clear debt, exact revert). Confirmed in game | ✅ |
-| Transfer, wage and scouting budgets | Wage budget/total are found in the finance records, but FM does not read those copies; the real source is not found | 🔜 |
+| Transfer and wage budgets | Clubs tab: see and edit the **transfer budget** and **weekly wage budget**, with the current wage spend. Confirmed in game | ✅ |
+| Scouting budget | Deliberately left alone | — |
 | Injuries, bans, morale, fitness | Not located yet | 🔜 |
 | Mass edit | "Mass edit…" on the Players, Staff and Clubs lists: change one thing for everyone in the list as filtered (add, subtract, set, multiply by %, raise to at least, cap at most). Two-click confirmation with a real before → after example, one-click undo. Confirmed in game | ✅ |
 | Role ratings | 32 roles scored 0–100 from their key (3x) and preferable (1x) attributes. Every player gets a best role (among positions they can play); pick a role to rank everyone for it, filter by minimum rating, "needs the position (12+)" toggle; the editor lists a player's six best roles; CSV export. **An estimate**: FM and Genie Scout use their own internal formulas | ✅ |
@@ -53,7 +65,7 @@ Prebuilt zips will appear under Releases once a version is tagged. To build it y
    dotnet build -c Release
    .\src\FmEditor.App\bin\Release\net8.0-windows\FmEditor.exe
    ```
-3. Click **Attach to FM27**, pick a player, and move the sliders. Reopen the player's screen in FM to see changes.
+3. The editor attaches by itself (or click **Attach to FM27**); pick a player and move the sliders. Reopen the player's screen in FM to see changes.
 
 ## Continuous integration
 GitHub Actions builds the solution and runs the test suite on Windows for every push and pull request.
@@ -72,7 +84,7 @@ docs/                   Reverse-engineering guide: how everything was found, and
 ```
 
 ## Contributing
-The most valuable help is **mapping more fields**: transfer and wage budgets, staff Determination, contract bonuses
+The most valuable help is **mapping more fields**: staff Determination, contract bonuses
 and clauses, and injuries. `docs/reverse-engineering.md` explains the techniques: value scans, RTTI, statistics across all
 players, and test edits. When FM updates, a new `layouts/fm27-<build>.json` is usually all that's needed.
 

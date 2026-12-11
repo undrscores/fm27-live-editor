@@ -17,7 +17,7 @@ public class ClubTests
         layout = GameLayout.Load(GameLayout.FindLayoutFile("0.9.2562.0")!);
         mem = new FakeMemory();
         mem.Map((nint)ClubAt, 0x170);
-        mem.Map((nint)FinanceAt, 0x100);
+        mem.Map((nint)FinanceAt, 0x900);
         mem.Map((nint)NationAt, 0x200);
         mem.Map((nint)CurrencyAt, 0x100);
 
@@ -58,6 +58,38 @@ public class ClubTests
         club.Balance = 1_000_000;
         Assert.InRange(club.BaseBalance, 859_000, 859_100);
         Assert.InRange(club.Balance, 999_990, 1_000_010);
+    }
+
+    [Fact]
+    public void Budgets_use_the_club_currency_and_never_go_negative()
+    {
+        var club = Build(out var mem, out var layout);
+        // Jitex BK's stored figures: FM showed a €2,270 transfer budget and €70 a week of wage budget spare.
+        mem.Write((nint)(FinanceAt + layout.ClubFinance["transferBudget"]), 1950);
+        mem.Write((nint)(FinanceAt + layout.ClubFinance["wageBudget"]), 2249);
+        mem.Write((nint)(FinanceAt + layout.ClubFinance["wageSpend"]), 2189);
+
+        Assert.Equal(2270, club.TransferBudget);
+        Assert.Equal(70, club.WageBudget - club.WageSpend);
+
+        club.TransferBudget = 10_000;
+        club.WageBudget = -1;
+        Assert.Equal(8590, club.BaseTransferBudget);
+        Assert.Equal(0, club.BaseWageBudget);
+    }
+
+    [Fact]
+    public void Snapshot_restores_balance_and_budgets()
+    {
+        var club = Build(out _, out _);
+        club.BaseTransferBudget = 100;
+        club.BaseWageBudget = 200;
+        var restore = MassFields.Snapshot(club);
+
+        (club.BaseBalance, club.BaseTransferBudget, club.BaseWageBudget) = (1, 2, 3);
+        restore();
+
+        Assert.Equal((-5452, 100, 200), (club.BaseBalance, club.BaseTransferBudget, club.BaseWageBudget));
     }
 
     [Fact]

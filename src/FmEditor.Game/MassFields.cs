@@ -163,12 +163,19 @@ public static class MassFields
     public static List<MassField<ClubView>> ForClubs() =>
     [
         new("Overall balance", c => [new ValueSlot(() => c.Balance, v => c.Balance = v)]),
+        new("Transfer budget", c => [new ValueSlot(() => c.TransferBudget, v => c.TransferBudget = v)]),
+        new("Wage budget per week", c => [new ValueSlot(() => c.WageBudget, v => c.WageBudget = v)]),
     ];
 
     public static Action Snapshot(ClubView c)
     {
-        int balance = c.BaseBalance;
-        return () => c.BaseBalance = balance;
+        int balance = c.BaseBalance, transfer = c.BaseTransferBudget, wage = c.BaseWageBudget;
+        return () =>
+        {
+            c.BaseBalance = balance;
+            c.BaseTransferBudget = transfer;
+            c.BaseWageBudget = wage;
+        };
     }
 
     // ---- Slot helpers ----------------------------------------------------------------------------

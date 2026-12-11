@@ -31,13 +31,20 @@ public sealed record PlayerRow(PlayerSummary Summary, int? Age)
     public string RoleName { get; set; } = "";
     public double RoleScore { get; set; }
     public int PersonId => Summary.PersonId;
+    public ShortlistMark Mark { get; } = new();
+    /// <summary>Name, club and nation folded for accent-insensitive search.</summary>
+    public string SearchKey { get; init; } = "";
 }
 
 public sealed record StaffRow(StaffSummary Summary, int? Age)
 {
     public string Name => Summary.Name;
     public string Nation => Summary.Nation;
+    public string Club => Summary.Club;
     public int PersonId => Summary.PersonId;
+    public ShortlistMark Mark { get; } = new();
+    /// <summary>Name, club and nation folded for accent-insensitive search.</summary>
+    public string SearchKey { get; init; } = "";
 }
 
 public sealed record ClubRow(ClubSummary Summary)
@@ -71,6 +78,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public bool IsStaffMode => Mode == ViewMode.Staff;
     public bool IsClubsMode => Mode == ViewMode.Clubs;
     public bool CanExport => Mode != ViewMode.Clubs;
+    public bool CanShortlist => Mode != ViewMode.Clubs;
+    public string SearchLabel => IsClubsMode ? "Search name or nation" : "Search name, club or nation";
 
     [ObservableProperty] private IReadOnlyList<PlayerRow> _players = [];
     [ObservableProperty] private PlayerRow? _selectedPlayer;
@@ -102,6 +111,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // Filters
     [ObservableProperty] private string _searchText = "";
     [ObservableProperty] private string _position = AnyPosition;
+    [ObservableProperty] private string _minAge = "";
     [ObservableProperty] private string _maxAge = "";
     [ObservableProperty] private string _minCa = "";
     [ObservableProperty] private string _minPa = "";
@@ -127,14 +137,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _gameDateText = "";
 
     [RelayCommand]
-    private async Task AttachAsync()
+    private Task Attach() => AttachAsync(quiet: false);
+
+    /// <param name="quiet">True for auto-attach: wait silently until a save has finished loading.</param>
+    private async Task AttachAsync(bool quiet)
     {
         if (IsBusy) return;
         IsBusy = true;
         try
         {
             Detach();
-            Status = "Attaching to FM27...";
+            if (!quiet) Status = "Attaching to FM27...";
             var sw = Stopwatch.StartNew();
 
             var layoutFile = GameLayout.FindLayoutFile()
@@ -145,6 +158,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             var (session, players, date) = await Task.Run(() =>
             {
                 var s = GameSession.Attach(layout);
+                // While a save is loading the player count is still moving; auto-attach waits for it to settle.
+                if (quiet)
+                {
+                    int first = s.FindPlayers().Count;
+                    Thread.Sleep(4000);
+                    if (first == 0 || s.FindPlayers().Count != first)
+                    {
+                        s.Dispose();
+                        throw new InvalidOperationException("load a save in FM27");
+                    }
+                }
                 var summaries = PlayerIndex.Build(s.Process, layout, s.FindPlayers(), s.VtableOf(layout.Contract.ClassName!) ?? 0);
                 var today = GameDate.Estimate(summaries.Select(x => x.ContractSigned)) ?? DateOnly.FromDateTime(DateTime.Today);
                 var rows = summaries.Select(x => MakeRow(x, roles, today)).OrderByDescending(r => r.CA).ToList();
@@ -175,18 +199,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _layout = layout;
             _roles = roles;
             _allPlayers = players;
+            var position = Position ?? AnyPosition;
             PositionOptions = [AnyPosition, .. layout.Positions.Fields.OrderBy(kv => kv.Value).Select(kv => kv.Key)];
             OnPropertyChanged(nameof(PositionOptions));
+            Position = PositionOptions.Contains(position) ? position : AnyPosition;
+            LoadClubNames();
+            MarkShortlisted();
             ApplyFilter();
             Status = $"Attached to FM27 (layout {layout.Build}). {players.Count:N0} players loaded in {sw.Elapsed.TotalSeconds:N1}s. Loading staff...";
 
             // Staff load in the background so the player list is usable straight away.
-            var staff = await Task.Run(() => StaffIndex.Build(session.Process, layout, session.FindStaff())
-                .Select(x => new StaffRow(x, x.AgeOn(_gameDate)))
+            var staff = await Task.Run(() => StaffIndex.Build(session.Process, layout, session.FindStaff(), session.VtableOf(layout.Contract.ClassName!) ?? 0)
+                .Select(x => new StaffRow(x, x.AgeOn(_gameDate)) { SearchKey = TextSearch.Fold($"{x.Name}\n{x.Club}\n{x.Nation}") })
                 .OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList());
             if (_session != session) return; // re-attached meanwhile
             _allStaff = staff;
+            MarkShortlisted();
 
             var clubs = await Task.Run(() => ClubIndex.Build(session.Process, layout, session.FindClubs(), session.VtableOf(layout.ClubFinance.ClassName!) ?? 0)
                 .Select(x => new ClubRow(x))
@@ -200,7 +229,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Status = $"Attach failed: {ex.Message}";
+            Status = quiet ? $"Waiting for FM27: {ex.Message}" : $"Attach failed: {ex.Message}";
         }
         finally
         {
@@ -224,55 +253,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ApplyFilter();
     }
 
-    private const string ClubCurrency = "Club's own";
-    private static readonly string CurrencyFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FM27LiveEditor", "currency.txt");
-    private Dictionary<string, CurrencyInfo> _currencies = [];
-
-    [ObservableProperty] private IReadOnlyList<string> _currencyOptions = [ClubCurrency];
-    [ObservableProperty] private string? _selectedCurrency = ClubCurrency;
-
-    private void LoadCurrencies(IReadOnlyList<CurrencyInfo> currencies)
-    {
-        _currencies = currencies.ToDictionary(c => $"{c.Name} ({c.Symbol})");
-        string? saved = null;
-        try { saved = File.ReadAllText(CurrencyFile).Trim(); }
-        catch (IOException) { } // nothing chosen yet
-
-        string chosen = saved is not null && _currencies.ContainsKey(saved) ? saved : ClubCurrency;
-        CurrencyInfo.Preferred = _currencies.GetValueOrDefault(chosen);
-        CurrencyOptions = [ClubCurrency, .. _currencies.Keys];
-        SelectedCurrency = chosen;
-    }
-
-    partial void OnSelectedCurrencyChanged(string? value)
-    {
-        // The ComboBox reports null while its list is being replaced.
-        if (value is null) return;
-        var currency = _currencies.GetValueOrDefault(value);
-        if (currency == CurrencyInfo.Preferred) return;
-        CurrencyInfo.Preferred = currency;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(CurrencyFile)!);
-            File.WriteAllText(CurrencyFile, value);
-        }
-        catch (Exception ex)
-        {
-            Status = $"Could not remember the currency: {ex.Message}";
-        }
-
-        ApplyFilter();
-        OnModeChanged(Mode); // reopen the editor so it shows the new currency
-    }
-
     partial void OnSearchTextChanged(string value) => ApplyFilter();
     partial void OnPositionChanged(string value) => ApplyFilter();
+    partial void OnMinAgeChanged(string value) => ApplyFilter();
     partial void OnMaxAgeChanged(string value) => ApplyFilter();
     partial void OnMinCaChanged(string value) => ApplyFilter();
     partial void OnMinPaChanged(string value) => ApplyFilter();
     partial void OnExpiresByChanged(string value) => ApplyFilter();
-    partial void OnSelectedRoleChanged(string value) => ApplyFilter();
+    partial void OnSelectedRoleChanged(string value)
+    {
+        Settings.Sorting.Remove("Players"); // choosing a role ranks by it, not by the last column clicked
+        ApplyFilter();
+    }
     partial void OnMinRoleChanged(string value) => ApplyFilter();
     partial void OnRequireFitChanged(bool value) => ApplyFilter();
 
@@ -288,6 +280,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsStaffMode));
         OnPropertyChanged(nameof(IsClubsMode));
         OnPropertyChanged(nameof(CanExport));
+        OnPropertyChanged(nameof(CanShortlist));
+        OnPropertyChanged(nameof(ShortlistLabel));
+        OnPropertyChanged(nameof(SearchLabel));
         OnPropertyChanged(nameof(ListCountText));
         OnPropertyChanged(nameof(MassEdit));
         MassEdit?.Refresh();
@@ -304,21 +299,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _massPlayers = new MassEditViewModel(
             new MassEditor<Player>("players", MassFields.ForPlayers(layout),
-                () => Players.Select(r => r.Summary.Player).ToList(),
+                () => TargetPlayers.Select(r => r.Summary.Player).ToList(),
                 MassFields.Snapshot, p => p.FullName,
-                p => _originals.Remember(p.Address, () => MassFields.Snapshot(p))),
-            s => Status = s, () => ReloadAsync(ViewMode.Players));
+                _originals.Remember),
+            s => Status = s, () => ReloadAsync(ViewMode.Players), () => PlayerScope);
 
         _massStaff = new MassEditViewModel(
             new MassEditor<FmEditor.Game.Staff>("staff", MassFields.ForStaff(layout),
-                () => Staff.Select(r => r.Summary.Staff).ToList(),
-                MassFields.Snapshot, s => s.FullName, s => _originals.Remember(s.Address, () => MassFields.Snapshot(s))),
-            s => Status = s, () => ReloadAsync(ViewMode.Staff));
+                () => TargetStaff.Select(r => r.Summary.Staff).ToList(),
+                MassFields.Snapshot, s => s.FullName, _originals.Remember),
+            s => Status = s, () => ReloadAsync(ViewMode.Staff), () => StaffScope);
 
         _massClubs = new MassEditViewModel(
             new MassEditor<ClubView>("clubs", MassFields.ForClubs(),
-                () => Clubs.Select(r => ClubView.TryOpen(session.Process, layout, r.Summary.Address)).OfType<ClubView>().ToList(),
-                MassFields.Snapshot, c => c.Name, c => _originals.Remember(c.Address, () => MassFields.Snapshot(c))),
+                () => Clubs.Select(r => ClubView.TryOpen(session.Journal, layout, r.Summary.Address)).OfType<ClubView>().ToList(),
+                MassFields.Snapshot, c => c.Name, _originals.Remember),
             s => Status = s, () => ReloadAsync(ViewMode.Clubs));
 
         OnPropertyChanged(nameof(MassEdit));
@@ -342,6 +337,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     .ToList());
                 if (_session != session) return;
                 _allPlayers = rows;
+                MarkShortlisted();
                 ApplyFilter();
                 SelectedPlayer = selected is null ? null : Players.FirstOrDefault(r => r.Summary.Player.Address == selected);
                 break;
@@ -369,11 +365,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSelectedPlayerChanged(PlayerRow? value)
     {
         if (IsPlayersMode) Editor = value is null ? null : OpenPlayer(value);
+        OnPropertyChanged(nameof(ShortlistLabel));
+        NotifyCompare();
     }
 
     partial void OnSelectedStaffChanged(StaffRow? value)
     {
         if (IsStaffMode) Editor = value is null ? null : OpenStaff(value);
+        OnPropertyChanged(nameof(ShortlistLabel));
     }
 
     partial void OnSelectedClubChanged(ClubRow? value)
@@ -391,6 +390,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             BestRoleScore = score,
             RoleName = role.Name,
             RoleScore = score,
+            SearchKey = TextSearch.Fold($"{x.Name}\n{x.Club}\n{x.Nation}"),
         };
     }
 
@@ -399,7 +399,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private object? OpenClub(ClubRow row) => Open(row.Name, () =>
     {
-        var view = ClubView.TryOpen(_session!.Process, _layout!, row.Summary.Address)
+        var view = ClubView.TryOpen(_session!.Journal, _layout!, row.Summary.Address)
             ?? throw new InvalidOperationException("this club has no finance data");
         return new ClubEditorViewModel(view, _originals, s => Status = s);
     });
@@ -433,25 +433,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         SearchText = "";
         Position = AnyPosition;
-        MaxAge = MinCa = MinPa = ExpiresBy = MinRole = "";
+        MinAge = MaxAge = MinCa = MinPa = ExpiresBy = MinRole = "";
+        OnlyMyClub = ShortlistOnly = false;
+        ClearAttributeFilters();
         SelectedRole = BestRoleOption;
         RequireFit = true;
     }
 
     private void ApplyFilter()
     {
-        var text = SearchText.Trim();
+        var text = TextSearch.Fold(SearchText.Trim());
+        var wanted = ActiveAttributeFilters();
+        int? minAge = int.TryParse(MinAge, out var na) ? na : null;
+        string myClub = OnlyMyClub ? Settings.MyClub : "";
         int? maxAge = int.TryParse(MaxAge, out var a) ? a : null;
         int? minCa = int.TryParse(MinCa, out var c) ? c : null;
         int? minPa = int.TryParse(MinPa, out var p) ? p : null;
         int? expiresBy = int.TryParse(ExpiresBy, out var eb) ? eb : null;
-        int posIndex = Position != AnyPosition && _layout is not null && _layout.Positions.Fields.TryGetValue(Position, out var pi) ? pi : -1;
+        int posIndex = Position is not null && _layout is not null && _layout.Positions.Fields.TryGetValue(Position, out var pi) ? pi : -1;
 
-        bool Matches(string name, string nation, string club = "") =>
-            text.Length == 0
-            || name.Contains(text, StringComparison.CurrentCultureIgnoreCase)
-            || club.Contains(text, StringComparison.CurrentCultureIgnoreCase)
-            || nation.Contains(text, StringComparison.CurrentCultureIgnoreCase);
+        bool AgeFits(int? age) => (minAge is null || age >= minAge) && (maxAge is null || age <= maxAge);
 
         // Role: "Best role" shows each player's own best role; a chosen role scores everyone for that role.
         double? minRole = double.TryParse(MinRole, NumberStyles.Float, CultureInfo.InvariantCulture, out var mr) ? mr : null;
@@ -473,8 +474,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         Players = _allPlayers.Where(r =>
-                Matches(r.Name, r.Nation, r.Club)
-                && (maxAge is null || (r.Age is { } age && age <= maxAge))
+                r.SearchKey.Contains(text, StringComparison.Ordinal)
+                && (myClub.Length == 0 || r.Club == myClub)
+                && (!ShortlistOnly || r.Mark.IsSet)
+                && AgeFits(r.Age)
+                && (wanted.Count == 0 || (_layout is not null && AttributeFilter.Passes(wanted, r.Summary.Attributes, _layout.Attributes)))
                 && (minCa is null || r.CA >= minCa)
                 && (minPa is null || r.PA >= minPa)
                 && (expiresBy is null || (r.Summary.ContractExpiry is { } exp && exp.Year <= expiresBy))
@@ -486,11 +490,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (role is not null) Players = Players.OrderByDescending(r => r.RoleScore).ToList();
 
         Staff = _allStaff.Where(r =>
-                Matches(r.Name, r.Nation)
-                && (maxAge is null || (r.Age is { } age && age <= maxAge)))
+                r.SearchKey.Contains(text, StringComparison.Ordinal)
+                && (myClub.Length == 0 || r.Club == myClub)
+                && (!ShortlistOnly || r.Mark.IsSet)
+                && AgeFits(r.Age))
             .ToList();
 
-        Clubs = _allClubs.Where(r => Matches(r.Name, r.Nation)).ToList();
+        Clubs = _allClubs.Where(r => TextSearch.Fold($"{r.Name}\n{r.Nation}").Contains(text, StringComparison.Ordinal)).ToList();
 
         // The mass-edit panels describe "the list as filtered", so keep their previews in step.
         _massPlayers?.Refresh();
@@ -602,6 +608,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _allPlayers = [];
         _allStaff = [];
         _allClubs = [];
+        _compareWith = null;
         Players = [];
         Staff = [];
         Clubs = [];

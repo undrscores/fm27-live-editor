@@ -1,0 +1,42 @@
+<Window x:Class="FmEditor.App.CompareWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Compare players" Width="720" Height="820" Background="{StaticResource Bg}"
+        WindowStartupLocation="CenterOwner">
+    <DockPanel Background="{StaticResource Bg}">
+        <DockPanel DockPanel.Dock="Top" Margin="12">
+            <CheckBox x:Name="Differences" DockPanel.Dock="Right" Content="Only differences" Click="Filter"/>
+            <TextBlock Text="The better value of each pair is highlighted." Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+        </DockPanel>
+        <DataGrid x:Name="List" Style="{StaticResource List}" CanUserSortColumns="False">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="" Binding="{Binding Group}" Width="100"/>
+                <DataGridTextColumn Header="" Binding="{Binding Name}" Width="*"/>
+                <DataGridTextColumn x:Name="LeftColumn" Binding="{Binding Left}" Width="160">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding LeftBetter}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn x:Name="RightColumn" Binding="{Binding Right}" Width="160">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding RightBetter}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource Good}"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>
