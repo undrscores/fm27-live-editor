@@ -71,6 +71,22 @@ if (args[0] == "date")
         Console.WriteLine($"  signed {g.Key:dd/MM/yyyy}: {g.Count():N0}");
     return 0;
 }
+if (args[0] == "injuries")
+{
+    // injuries [--top 20]: every player who is injured right now, to check the decoding against the game.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    var players = session.FindPlayers();
+    var injured = players.Select(p => (Player: p, Injuries: p.Injuries)).Where(x => x.Injuries.Count > 0).ToList();
+    var all = injured.SelectMany(x => x.Injuries).ToList();
+    Console.WriteLine($"{injured.Count:N0} of {players.Count:N0} players are injured ({all.Count:N0} injuries).");
+    if (all.Count == 0) return 0;
+    Console.WriteLine($"Days: {all.Min(i => i.Days)}..{all.Max(i => i.Days)}; since: {all.Min(i => i.Since):d MMM yyyy} .. {all.Max(i => i.Since):d MMM yyyy}");
+    Console.WriteLine("Most common: " + string.Join(", ", all.GroupBy(i => i.Name).OrderByDescending(g => g.Count()).Take(8).Select(g => $"{g.Key} ×{g.Count()}")));
+    foreach (var (player, injuries) in injured.Take(int.Parse(options.GetValueOrDefault("top", "20"))))
+        Console.WriteLine($"  {player.FullName,-28} " + string.Join("; ", injuries.Select(i => $"{i.Name}, {i.Since:dd/MM/yyyy}, {i.Days} days")));
+    return 0;
+}
 if (args[0] == "findseq")
     return FindSeq(options.GetValueOrDefault("values") ?? "", options);
 if (args[0] == "contract")
@@ -133,9 +149,11 @@ using (game)
         "narrow" when positional.Count >= 1 && options.ContainsKey("value") => Narrow(game, positional[0], double.Parse(options["value"], CultureInfo.InvariantCulture),
                         double.Parse(options.GetValueOrDefault("rate", "1.164"), CultureInfo.InvariantCulture),
                         double.Parse(options.GetValueOrDefault("tolerance", "1"), CultureInfo.InvariantCulture)),
+        "path" when positional.Count >= 2 => PointerPath(game, ParseAddress(positional[0]), ParseAddress(positional[1]),
+                        (int)ParseAddress(options.GetValueOrDefault("interior", "0")), int.Parse(options.GetValueOrDefault("depth", "3"))),
         "find" when positional.Count >= 1 => FindText(game, string.Join(" ", positional)),
         "strings" when positional.Count >= 1 => ObjectStrings(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x200),
-        "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0"))),
+        "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0")), options.GetValueOrDefault("top", "100")),
         _ => PrintUsage(),
     };
 }
@@ -860,7 +878,7 @@ static int RttiCommand(ProcessHandle game, nint address)
 /// Finds every 8-byte-aligned pointer to <paramref name="target"/> (or into its first
 /// <paramref name="interior"/> bytes), then walks back from each to find the owning object's class.
 /// </summary>
-static int Refs(ProcessHandle game, nint target, int interior)
+static int Refs(ProcessHandle game, nint target, int interior, string top)
 {
     var regions = game.GetWritableRegions().Where(r => r.Type != RegionType.Mapped).ToList();
     Console.WriteLine($"Searching {regions.Sum(r => r.Size) / 1024 / 1024:N0} MB for pointers to 0x{target:X}{(interior > 0 ? $"..+0x{interior:X}" : "")}...");
@@ -885,7 +903,7 @@ static int Refs(ProcessHandle game, nint target, int interior)
     }, _ => { });
 
     Console.WriteLine($"{found.Count} reference(s):");
-    foreach (var (where, value) in found.OrderBy(f => f.Where).Take(100))
+    foreach (var (where, value) in found.OrderBy(f => f.Where).Take(int.Parse(top)))
     {
         // Walk back (8-byte steps, up to 4 KB) to the nearest address that starts an RTTI object.
         string owner = "?";
@@ -960,6 +978,39 @@ static int Narrow(ProcessHandle game, string file, double shown, double rate, do
             game.TryReadBytes((nint)address, bytes);
             Console.WriteLine($"  0x{address:X12}  {(isFloat ? "float" : "int  ")}  {(isFloat ? BitConverter.ToSingle(bytes) : BitConverter.ToInt32(bytes)):N0}");
         }
+    return 0;
+}
+
+/// <summary>
+/// Breadth-first walk of the pointers leading out of an object, looking for any pointer into
+/// [target, target+span]. Prints the offsets taken to get there. Read-only.
+/// </summary>
+static int PointerPath(ProcessHandle game, nint start, nint target, int span, int depth)
+{
+    var queue = new Queue<(nint Address, string Path, int Depth)>();
+    queue.Enqueue((start, $"0x{start:X}", 0));
+    var seen = new HashSet<nint> { start };
+    var buffer = new byte[0x100];
+    int found = 0;
+    while (queue.Count > 0 && found < 40)
+    {
+        var (address, path, level) = queue.Dequeue();
+        int size = level == 0 ? 0x400 : buffer.Length;
+        var block = size == buffer.Length ? buffer : new byte[size];
+        if (!game.TryReadBytes(address, block)) continue;
+        for (int off = 0; off + 8 <= block.Length; off += 8)
+        {
+            long value = BitConverter.ToInt64(block, off);
+            if (value >= target && value <= target + span)
+            {
+                Console.WriteLine($"  {path} +0x{off:X} (at 0x{address + off:X}) -> target+0x{value - target:X}");
+                found++;
+            }
+            else if (level < depth && value > 0x10000_0000 && value < 0x7000_0000_0000 && (value & 3) == 0 && seen.Add((nint)value))
+                queue.Enqueue(((nint)value, $"{path} +0x{off:X} >", level + 1));
+        }
+    }
+    Console.WriteLine($"{found} path(s), {seen.Count:N0} blocks visited.");
     return 0;
 }
 
@@ -1044,6 +1095,7 @@ static int PrintUsage()
           poke <hexAddress> <byte>
           rtti <hexAddress>                     C++ class of the object at an address
           refs <hexAddress> [--interior 0x80]   who points to this address (and the owner's class)
+          path <from> <to> [--interior 0x80] [--depth 3]   follow pointers from an object to a target
           narrow <file> --value 4221 [--rate 1.164] [--tolerance 1]
                                                 find a number on screen; run again after it changes
 

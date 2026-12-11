@@ -30,6 +30,8 @@ public sealed class GameLayout
     public required ObjectLayout Nation { get; init; }
     public required ObjectLayout Contract { get; init; }
     public required ObjectLayout Currency { get; init; }
+    public required ObjectLayout Injury { get; init; }
+    public required ObjectLayout InjuryRecord { get; init; }
     public required ObjectLayout ClubFinance { get; init; }
     public required FieldGroupLayout Attributes { get; init; }
     public required FieldGroupLayout Positions { get; init; }
@@ -60,6 +62,8 @@ public sealed class GameLayout
             Nation = Object(root["nation"]!),
             Contract = Object(root["contract"]!),
             Currency = Object(root["currency"]!),
+            Injury = Object(root["injury"]!),
+            InjuryRecord = Object(root["injuryRecord"]!),
             ClubFinance = Object(root["clubFinance"]!),
             Staff = Object(root["staff"]!),
             NonPlayingData = Object(root["nonPlayingData"]!),

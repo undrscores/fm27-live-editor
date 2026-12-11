@@ -22,6 +22,8 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     public ContractViewModel? Contract { get; }
     public IReadOnlyList<FieldCategoryViewModel> Categories { get; }
 
+    [ObservableProperty] private IReadOnlyList<InjuryViewModel> _injuries = [];
+
     private readonly IReadOnlyList<CompiledRole>? _roles;
 
     /// <summary>The roles this player suits best (position 12+), as an estimate from their live attributes.</summary>
@@ -49,6 +51,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
         Details = string.Join("  ·  ", parts.Where(p => !string.IsNullOrEmpty(p)));
 
         Contract = ContractViewModel.TryCreate(_player.Contract, status);
+        UpdateInjuries();
         UpdateRoles();
         UpdatePersonality();
 
@@ -95,6 +98,9 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
         }
     }
 
+    private void UpdateInjuries() =>
+        Injuries = _player.Injuries.Select(i => new InjuryViewModel(i, FullName, _status)).ToList();
+
     private IEnumerable<FieldViewModel> Tab(string title) => Categories.First(c => c.Title == title).Fields;
 
     [RelayCommand]
@@ -102,6 +108,7 @@ public sealed partial class PlayerEditorViewModel : ObservableObject
     {
         foreach (var n in Numbers) n.Refresh();
         Contract?.Refresh();
+        UpdateInjuries();
         UpdateRoles();
         UpdatePersonality();
         foreach (var field in Categories.SelectMany(c => c.Fields)) field.Refresh();

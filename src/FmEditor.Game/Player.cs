@@ -65,6 +65,9 @@ public sealed class Player
     /// <summary>The player's contract, or null when they have none (or an unusual kind, e.g. a loan record).</summary>
     public ContractView? Contract => ContractView.TryOpen(_memory, _layout, _guard, Address + _layout.Player["contract"]);
 
+    /// <summary>What the player is injured with right now; empty when fit.</summary>
+    public List<InjuryView> Injuries => InjuryView.ReadAll(_memory, _layout, _guard, Address);
+
     /// <summary>player -> TEAM -> CLUB, or 0 for players without a club.</summary>
     public nint ClubAddress
     {
