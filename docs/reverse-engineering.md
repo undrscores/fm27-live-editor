@@ -86,9 +86,8 @@ how the UI asks the engine for data.
 - **Solved (transfer and wage):** they live in the `CLUB_FINANCE` object itself, int32 GBP: **+0x7C4 transfer budget**,
   **+0x808 wage budget per week**, +0x814 wages being spent per week. Confirmed by live edit. FM's Finances overview
   shows the *spare* wage budget (budget minus spend); the Adjust Budgets screen shows the full figure.
-- Known problem: after writing the budgets, the Adjust Budgets slider jumps partway along. Restoring the old values
-  fixes it. Untested lead: +0x850 (weekly) and +0x858 (transfer) record what was moved between the two this season
-  and are not updated by our writes.
+- The Adjust Budgets slider jumped once during testing; the user reports it is fine as long as the scouting budget is
+  not touched, and the editor never writes it. If it recurs: +0x850 and +0x858 record what was moved this season.
 - How they were found: `narrow <file> --value 2270` records every address near the number on screen. Move the
   transfer/wage slider in FM, then run it again with the new number. Two rounds cut ~40,000 matches to two.
 - Scouting budget: still open. It is not stored in `CLUB_FINANCE` as a plain int or float of the shown amount. One address followed an in-game change, but

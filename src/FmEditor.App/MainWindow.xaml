@@ -308,7 +308,7 @@
                 </Border>
 
                 <TextBlock Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap"
-                           Text="After a budget edit, FM's Adjust Budgets slider can jump partway along; putting the old figures back fixes it. The scouting budget can't be edited. Changes are written to the game immediately; reopen the Finances page in FM to see them. Test on a copy of your save."/>
+                           Text="The scouting budget is left alone. Changes are written to the game immediately; reopen the Finances page in FM to see them. Test on a copy of your save."/>
             </StackPanel>
         </DataTemplate>
 
