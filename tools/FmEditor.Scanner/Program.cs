@@ -152,6 +152,7 @@ using (game)
         "path" when positional.Count >= 2 => PointerPath(game, ParseAddress(positional[0]), ParseAddress(positional[1]),
                         (int)ParseAddress(options.GetValueOrDefault("interior", "0")), int.Parse(options.GetValueOrDefault("depth", "3"))),
         "rank" when positional.Count >= 1 => Rank(game, string.Join(" ", positional), int.Parse(options.GetValueOrDefault("depth", "2"))),
+        "table" when positional.Count >= 1 => Table(game, string.Join(" ", positional), (int)ParseAddress(options.GetValueOrDefault("reach", "0x4000")), (int)ParseAddress(options.GetValueOrDefault("before", "0x80")), options.ContainsKey("ids")),
         "find" when positional.Count >= 1 => FindText(game, string.Join(" ", positional)),
         "strings" when positional.Count >= 1 => ObjectStrings(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x200),
         "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0")), options.GetValueOrDefault("top", "100")),
@@ -1033,7 +1034,7 @@ static int Rank(ProcessHandle game, string groups, int depth)
     while (queue.Count > 0)
     {
         var (at, path, d) = queue.Dequeue();
-        int size = d == 0 ? 0x3C8 : 0x80;
+        int size = d == 0 ? 0x3C8 : 0x200;
         var blocks = new byte[at.Length][];
         bool readable = true;
         for (int i = 0; i < at.Length && readable; i++)
@@ -1074,6 +1075,72 @@ static int Rank(ProcessHandle game, string groups, int depth)
     }
     Console.WriteLine($"{hits.Count} candidate(s), lowest level first:");
     foreach (var hit in hits.Take(80)) Console.WriteLine("  " + hit);
+    return 0;
+}
+
+/// <summary>
+/// Finds tables with one entry per player: places where pointers to all the given players lie close together. For each
+/// such cluster, <see cref="Rank"/> compares the entries. <paramref name="groups"/> is as for Rank. Read-only.
+/// </summary>
+static int Table(ProcessHandle game, string groups, int reach, int before, bool byIdOnly)
+{
+    var levels = groups.Split(';').Select(g => g.Split(',').Select(ParseAddress).ToArray()).ToArray();
+    var players = levels.SelectMany(g => g).ToArray();
+    var index = new Dictionary<long, int>();
+    for (int i = 0; i < players.Length; i++) { index[players[i]] = i; index[players[i] + 0x288] = i; }
+    // Some tables name players by person ID instead of by pointer.
+    var byId = new Dictionary<int, int>();
+    var idBytes = new byte[4];
+    for (int i = 0; i < players.Length; i++)
+        if (game.TryReadBytes(players[i] + 0x290, idBytes)) byId[BitConverter.ToInt32(idBytes)] = i;
+
+    var hits = new List<(long At, int Player)>();
+    const int chunk = 4 * 1024 * 1024;
+    Parallel.ForEach(game.GetWritableRegions().Where(r => r.Type == RegionType.Private).ToList(), () => new byte[chunk], (region, _, buffer) =>
+    {
+        for (long offset = 0; offset < region.Size; offset += chunk)
+        {
+            int length = (int)Math.Min(chunk, region.Size - offset);
+            if (!game.TryReadBytes(region.BaseAddress + (nint)offset, buffer.AsSpan(0, length))) continue;
+            var qwords = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, long>(buffer.AsSpan(0, length & ~7));
+            if (byIdOnly)
+            {
+                var ints = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, int>(buffer.AsSpan(0, length & ~3));
+                for (int i = 0; i < ints.Length; i++)
+                    if (byId.TryGetValue(ints[i], out int who))
+                        lock (hits) hits.Add(((long)region.BaseAddress + offset + i * 4L, who));
+                continue;
+            }
+            for (int i = 0; i < qwords.Length; i++)
+                if (index.TryGetValue(qwords[i], out int player))
+                    lock (hits) hits.Add(((long)region.BaseAddress + offset + i * 8L, player));
+        }
+        return buffer;
+    }, _ => { });
+    hits.Sort();
+
+    // Walk the hits; each time a window holds every player once, treat it as one table.
+    var tables = new List<long[]>();
+    var strides = new HashSet<string>();
+    for (int start = 0; start < hits.Count; start++)
+    {
+        var at = new long[players.Length];
+        int have = 0, i = start;
+        for (; i < hits.Count && hits[i].At - hits[start].At <= reach && have < players.Length; i++)
+            if (at[hits[i].Player] == 0) { at[hits[i].Player] = hits[i].At; have++; }
+        if (have < players.Length) continue;
+        tables.Add(at);
+        start = i - 1;
+    }
+    Console.WriteLine($"{hits.Count:N0} pointers to these players; {tables.Count} table(s) holding all {players.Length}.");
+
+    foreach (var at in tables.Take(12))
+    {
+        Console.WriteLine($"-- table at 0x{at.Min():X}..0x{at.Max():X}, entries: {string.Join(" ", at.Select(a => (a - at.Min()).ToString("X")))}");
+        int n = 0;
+        var text = string.Join(";", levels.Select(g => string.Join(",", g.Select(_ => $"0x{at[n++] - before:X}"))));
+        Rank(game, text, 1);
+    }
     return 0;
 }
 

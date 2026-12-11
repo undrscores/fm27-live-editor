@@ -108,6 +108,14 @@ how the UI asks the engine for data.
   Found with the scanner's `rank` command from six players' readings, then confirmed by writing 20.
 - The byte at contract +0x5A tracks mood too, but FM overwrites it; it is not the value to edit.
 
+### Tactical effectiveness (open)
+- The Training > Tactical Effectiveness screen has per-player ratings (Player View): tactical areas, comprehension,
+  ability, buy-in, next match. Where tactical learning is stored has **not** been found.
+- Ruled out: the player object and what it points to (`rank`), and tables of the lineup by pointer or person ID
+  (`table`: those hold ratings, appearances and shirt numbers). The records spaced 0x502D around a tactic's name hold
+  copies of squad details, not familiarity.
+- Next idea: train a brand-new tactic and look for values that rise across the whole squad.
+
 ### Open leads
 - `db::STADIUM`, `db::COMP`, scouting budget (above).
 - Reputation labels: work out which of +0x25E/+0x260 is current vs home.
