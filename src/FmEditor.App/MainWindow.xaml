@@ -165,6 +165,21 @@
                 </Border>
                 </Expander>
 
+                <!-- Takes no space when the player is fit. -->
+                <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Injuries}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="Heal" Command="{Binding HealCommand}"
+                                            ToolTip="Cut this injury to a few days; press Continue in FM to clear it"/>
+                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
                 <Expander DockPanel.Dock="Top" Header="Contract" IsExpanded="{Binding DataContext.ContractOpen, RelativeSource={RelativeSource AncestorType=Window}}">
                 <ContentControl Content="{Binding Contract}"/>
                 </Expander>

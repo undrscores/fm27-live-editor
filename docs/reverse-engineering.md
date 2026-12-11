@@ -93,6 +93,14 @@ how the UI asks the engine for data.
 - Scouting budget: still open. It is not stored in `CLUB_FINANCE` as a plain int or float of the shown amount. One address followed an in-game change, but
   writing to it did not change the screen (another copy). Parked.
 
+### Injuries (found and confirmed)
+- `db::INJURY` objects are the 136 injury *types* (0x78 bytes, name at +0x18), not people's injuries.
+- player +0xF8 -> `{ begin, end, capacity }` of pointers to 0x38-byte records, one per current injury. The record has the
+  type at +0x8, the date at +0x20 and two u16 day counts at +0x28 and +0x2A. Writing 3 and 1 healed a sprain; FM then
+  emptied the list. Check with the scanner's `injuries` command.
+- How it was found: search for references into the type table to learn the injured player's type, then
+  `path <player> <typeTable> --interior 0x3FBF` to follow pointers from the player to it.
+
 ### Open leads
 - `db::STADIUM`, `db::COMP`, scouting budget (above).
 - Reputation labels: work out which of +0x25E/+0x260 is current vs home.

@@ -34,7 +34,8 @@
       "personality": "0x2F8",
       "birthCity": "0x308",
       "dateOfBirth": "0x310",
-      "contract": "0x330"
+      "contract": "0x330",
+      "injuries": "0xF8"
     }
   },
 
@@ -108,6 +109,17 @@
       "expiryYear": "0x4A",
       "signedDate": "0x4C"
     }
+  },
+
+  "injury": {
+    "class": ".?AVINJURY@db@@",
+    "notes": "The injury TYPES (136 of them, 0x78 bytes each). +0x18 -> name.",
+    "fields": { "name": "0x18" }
+  },
+
+  "injuryRecord": {
+    "notes": "A current injury. player +0xF8 -> { begin, end, capacity } of pointers to these records; FM removes the record once the player recovers. +0x20 date, +0x28/+0x2A u16 day counts (27 and 16 for a sprain FM showed as 2 to 4 weeks). Writing 3 and 1 healed it.",
+    "fields": { "type": "0x8", "date": "0x20", "days": "0x28", "secondDays": "0x2A" }
   },
 
   "currency": {
