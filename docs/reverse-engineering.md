@@ -83,11 +83,19 @@ how the UI asks the engine for data.
 - **Cautions learned:** (1) the transient copies are recycled within minutes, so never write to an address found
   earlier without re-checking it; (2) the game advances time on its own if the user presses Continue, which changes
   income/expenditure, so tell them not to during an experiment; (3) always back up and restore.
-- Ideas for the budgets: they may be floats, or derived (available = budget − spent) from a source the datapoint
-  system reads. `findseq --values 3626,4337` and `refs` on any candidate are the quickest ways to look.
+- **Solved (transfer and wage):** they live in the `CLUB_FINANCE` object itself, int32 GBP: **+0x7C4 transfer budget**,
+  **+0x808 wage budget per week**, +0x814 wages being spent per week. Confirmed by live edit. FM's Finances overview
+  shows the *spare* wage budget (budget minus spend); the Adjust Budgets screen shows the full figure.
+- Known problem: after writing the budgets, the Adjust Budgets slider jumps partway along. Restoring the old values
+  fixes it. Untested lead: +0x850 (weekly) and +0x858 (transfer) record what was moved between the two this season
+  and are not updated by our writes.
+- How they were found: `narrow <file> --value 2270` records every address near the number on screen. Move the
+  transfer/wage slider in FM, then run it again with the new number. Two rounds cut ~40,000 matches to two.
+- Scouting budget: still open. It is not stored in `CLUB_FINANCE` as a plain int or float of the shown amount. One address followed an in-game change, but
+  writing to it did not change the screen (another copy). Parked.
 
 ### Open leads
-- `db::STADIUM`, `db::COMP`, budgets (above).
+- `db::STADIUM`, `db::COMP`, scouting budget (above).
 - Reputation labels: work out which of +0x25E/+0x260 is current vs home.
 
 ## Step 1: Find one player's attribute block (scanner)

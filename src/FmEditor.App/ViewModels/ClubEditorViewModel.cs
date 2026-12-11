@@ -5,7 +5,7 @@ using FmEditor.Game;
 
 namespace FmEditor.App.ViewModels;
 
-/// <summary>The right-hand editor for one club: its overall balance (in the club's own currency).</summary>
+/// <summary>The right-hand editor for one club: its overall balance and transfer and wage budgets.</summary>
 public sealed partial class ClubEditorViewModel : ObservableObject
 {
     private readonly ClubView _club;
@@ -23,6 +23,13 @@ public sealed partial class ClubEditorViewModel : ObservableObject
 
     /// <summary>The balance as text so large numbers and a leading minus are easy to type.</summary>
     [ObservableProperty] private string _balance = "";
+
+    [ObservableProperty] private string _transferBudget = "";
+    [ObservableProperty] private string _wageBudget = "";
+
+    public string WageNote =>
+        $"Wages now: {Symbol}{_club.WageSpend:N0} a week, leaving {Symbol}{_club.WageBudget - _club.WageSpend:N0} spare. " +
+        "FM's Finances overview shows the spare amount; Adjust Budgets shows the whole budget.";
 
     public ClubEditorViewModel(ClubView club, OriginalStore originals, Action<string> status)
     {
@@ -42,11 +49,14 @@ public sealed partial class ClubEditorViewModel : ObservableObject
         try
         {
             Balance = _club.Balance.ToString("N0", CultureInfo.InvariantCulture);
+            TransferBudget = _club.TransferBudget.ToString("N0", CultureInfo.InvariantCulture);
+            WageBudget = _club.WageBudget.ToString("N0", CultureInfo.InvariantCulture);
             OnPropertyChanged(nameof(Note));
+            OnPropertyChanged(nameof(WageNote));
         }
         catch (Exception ex)
         {
-            _status($"Could not read the balance: {ex.Message}");
+            _status($"Could not read the finances: {ex.Message}");
         }
         finally
         {
@@ -54,14 +64,18 @@ public sealed partial class ClubEditorViewModel : ObservableObject
         }
     }
 
-    partial void OnBalanceChanged(string value)
+    partial void OnBalanceChanged(string value) => Write(value, v => _club.Balance = v);
+    partial void OnTransferBudgetChanged(string value) => Write(value, v => _club.TransferBudget = v);
+    partial void OnWageBudgetChanged(string value) => Write(value, v => _club.WageBudget = v);
+
+    private void Write(string value, Action<long> set)
     {
         if (_refreshing) return;
         // Accept "1,500,000", "-250000", "1.5m", "2k".
         if (TryParseMoney(value, out long amount))
         {
-            try { _club.Balance = amount; }
-            catch (Exception ex) { _status($"Could not write the balance: {ex.Message}"); }
+            try { set(amount); }
+            catch (Exception ex) { _status($"Could not write the amount: {ex.Message}"); }
         }
         else
         {
@@ -86,7 +100,7 @@ public sealed partial class ClubEditorViewModel : ObservableObject
 
     [RelayCommand]
     private void Revert() => Try(() => _originals.Revert(_club.Address),
-        () => $"{Name}: balance put back to what it was when first opened.");
+        () => $"{Name}: finances put back to what they were when first opened.");
 
     private void Try(Action action, Func<string> done)
     {

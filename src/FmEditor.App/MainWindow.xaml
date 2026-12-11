@@ -289,8 +289,26 @@
                     </StackPanel>
                 </Border>
 
+                <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="14,12" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="Transfer budget" FontWeight="SemiBold"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,12">
+                            <TextBlock Text="{Binding Symbol}" FontSize="22" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Width="240" FontSize="20" FontWeight="SemiBold" Text="{Binding TransferBudget, UpdateSourceTrigger=LostFocus}"
+                                     ToolTip="Type an amount, e.g. 1500000 or 1.5m, then press Tab"/>
+                        </StackPanel>
+                        <TextBlock Text="Wage budget per week" FontWeight="SemiBold"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
+                            <TextBlock Text="{Binding Symbol}" FontSize="22" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBox Width="240" FontSize="20" FontWeight="SemiBold" Text="{Binding WageBudget, UpdateSourceTrigger=LostFocus}"
+                                     ToolTip="Type an amount per week, e.g. 5000 or 250k, then press Tab"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Label}" Text="{Binding WageNote}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
                 <TextBlock Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap"
-                           Text="Transfer, wage and scouting budgets can't be edited yet: FM recalculates them from a source I haven't found. Changes are written to the game immediately; reopen the Finances page in FM to see them. Test on a copy of your save."/>
+                           Text="After a budget edit, FM's Adjust Budgets slider can jump partway along; putting the old figures back fixes it. The scouting budget can't be edited. Changes are written to the game immediately; reopen the Finances page in FM to see them. Test on a copy of your save."/>
             </StackPanel>
         </DataTemplate>
 

@@ -39,7 +39,8 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Contracts | Weekly wage (in the currency you pick in the top bar, or the club's own) and expiry date, for players and staff. Wage and "Expires by" in the list and filters; CSV export | ✅ confirmed in game (FM rounds the wage it displays) |
 | Bonuses, release clause, squad status | Fields are visible in `db::FULL_CONTRACT` (`+0x24`…`+0x60`) but not named yet | 🔜 |
 | Clubs | Clubs tab: search all clubs, see and edit the **overall balance** in the club's own currency (+1M / +10M / +100M / clear debt, exact revert). Confirmed in game | ✅ |
-| Transfer, wage and scouting budgets | Wage budget/total are found in the finance records, but FM does not read those copies; the real source is not found | 🔜 |
+| Transfer and wage budgets | Clubs tab: see and edit the **transfer budget** and **weekly wage budget**, with the current wage spend. Confirmed in game. Known issue: afterwards FM's Adjust Budgets slider can jump partway along (restore the old figures to fix) | ✅ |
+| Scouting budget | Not located yet | 🔜 |
 | Injuries, bans, morale, fitness | Not located yet | 🔜 |
 | Mass edit | "Mass edit…" on the Players, Staff and Clubs lists: change one thing for everyone in the list as filtered (add, subtract, set, multiply by %, raise to at least, cap at most). Two-click confirmation with a real before → after example, one-click undo. Confirmed in game | ✅ |
 | Role ratings | 32 roles scored 0–100 from their key (3x) and preferable (1x) attributes. Every player gets a best role (among positions they can play); pick a role to rank everyone for it, filter by minimum rating, "needs the position (12+)" toggle; the editor lists a player's six best roles; CSV export. **An estimate**: FM and Genie Scout use their own internal formulas | ✅ |
@@ -83,7 +84,7 @@ docs/                   Reverse-engineering guide: how everything was found, and
 ```
 
 ## Contributing
-The most valuable help is **mapping more fields**: transfer and wage budgets, staff Determination, contract bonuses
+The most valuable help is **mapping more fields**: the scouting budget, staff Determination, contract bonuses
 and clauses, and injuries. `docs/reverse-engineering.md` explains the techniques: value scans, RTTI, statistics across all
 players, and test edits. When FM updates, a new `layouts/fm27-<build>.json` is usually all that's needed.
 

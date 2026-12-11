@@ -45,7 +45,11 @@ public static class FieldValues
     }
 
     public static List<FieldValue> For(ClubView c) =>
-        [new("Finances", "Overall balance", $"{c.Currency.Symbol}{c.Balance:N0}", c.Balance)];
+    [
+        new("Finances", "Overall balance", $"{c.Currency.Symbol}{c.Balance:N0}", c.Balance),
+        new("Finances", "Transfer budget", $"{c.Currency.Symbol}{c.TransferBudget:N0}", c.TransferBudget),
+        new("Finances", "Wage budget per week", $"{c.Currency.Symbol}{c.WageBudget:N0}", c.WageBudget),
+    ];
 
     private static void Add(List<FieldValue> values, string title, FieldGroup group)
     {

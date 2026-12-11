@@ -118,8 +118,8 @@
 
   "clubFinance": {
     "class": ".?AVCLUB_FINANCE@db@@",
-    "notes": "club +0x150 -> CLUB_FINANCE. Header +0x0C = overall balance, int32 in the base currency (GBP); negative = debt. Confirmed by live edit (100,000 shown as ~EUR 115K). Club objects are 0x170 bytes apart (24,022 of them: men's and women's). Wage budget/total (3626/4337 GBP on the PEC Zwolle women's team) also appear in the records the four pointers at +0x40..+0x58 lead to, but changing those copies did not change the Finances screens; the real source of the transfer/wage/scouting budgets is not found yet.",
-    "fields": { "balance": "0xC" }
+    "notes": "club +0x150 -> CLUB_FINANCE. Header +0x0C = overall balance, int32 in the base currency (GBP); negative = debt. Confirmed by live edit (100,000 shown as ~EUR 115K). Club objects are 0x170 bytes apart (24,022 of them: men's and women's). Wage budget/total (3626/4337 GBP on the PEC Zwolle women's team) also appear in the records the four pointers at +0x40..+0x58 lead to, but changing those copies did not change the Finances screens. The live budgets are in the CLUB_FINANCE object itself: +0x7C4 transfer budget, +0x808 wage budget per week, +0x814 wages being spent per week, all int32 GBP. Confirmed by live edit on Jitex BK. The scouting budget is not found yet.",
+    "fields": { "balance": "0xC", "transferBudget": "0x7C4", "wageBudget": "0x808", "wageSpend": "0x814" }
   },
 
   "nation": {

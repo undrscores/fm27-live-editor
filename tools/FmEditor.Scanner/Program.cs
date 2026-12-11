@@ -130,6 +130,9 @@ using (game)
         "writeints" when positional.Count >= 1 && options.ContainsKey("values") => WriteInts(game, ParseAddress(positional[0]), options["values"]),
         "ints" when positional.Count >= 1 => Ints(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x100,
                         double.Parse(options.GetValueOrDefault("rate", "1.164"), CultureInfo.InvariantCulture)),
+        "narrow" when positional.Count >= 1 && options.ContainsKey("value") => Narrow(game, positional[0], double.Parse(options["value"], CultureInfo.InvariantCulture),
+                        double.Parse(options.GetValueOrDefault("rate", "1.164"), CultureInfo.InvariantCulture),
+                        double.Parse(options.GetValueOrDefault("tolerance", "1"), CultureInfo.InvariantCulture)),
         "find" when positional.Count >= 1 => FindText(game, string.Join(" ", positional)),
         "strings" when positional.Count >= 1 => ObjectStrings(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x200),
         "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0"))),
@@ -899,6 +902,67 @@ static int Refs(ProcessHandle game, nint target, int interior)
     return 0;
 }
 
+/// <summary>
+/// Finds the stored value behind a number on screen. The first run records every int32 or float close to it; each later
+/// run keeps only the addresses that follow the new number. Read-only. <paramref name="shown"/> is in the display
+/// currency and memory is in the base currency, so it is divided by --rate and matched within --tolerance percent.
+/// </summary>
+static int Narrow(ProcessHandle game, string file, double shown, double rate, double tolerance)
+{
+    double target = shown / rate, slack = Math.Max(Math.Abs(target) * tolerance / 100, 1);
+    double low = target - slack, high = target + slack;
+    bool Near(int bits, bool isFloat)
+    {
+        double v = isFloat ? BitConverter.Int32BitsToSingle(bits) : bits;
+        return v >= low && v <= high;
+    }
+
+    var kept = new List<(long Address, bool IsFloat)>();
+    if (File.Exists(file))
+    {
+        var bytes = new byte[4];
+        foreach (var line in File.ReadLines(file))
+        {
+            var parts = line.Split(',');
+            long address = Convert.ToInt64(parts[0], 16);
+            bool isFloat = parts[1] == "f";
+            if (game.TryReadBytes((nint)address, bytes) && Near(BitConverter.ToInt32(bytes), isFloat)) kept.Add((address, isFloat));
+        }
+    }
+    else
+    {
+        const int chunk = 4 * 1024 * 1024;
+        Parallel.ForEach(game.GetWritableRegions().Where(r => r.Type == RegionType.Private).ToList(), () => new byte[chunk], (region, _, buffer) =>
+        {
+            for (long offset = 0; offset < region.Size; offset += chunk)
+            {
+                var span = buffer.AsSpan(0, (int)Math.Min(chunk, region.Size - offset));
+                if (!game.TryReadBytes(region.BaseAddress + (nint)offset, span)) continue;
+                var ints = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, int>(span);
+                for (int i = 0; i < ints.Length; i++)
+                {
+                    bool asInt = Near(ints[i], false);
+                    if (asInt || Near(ints[i], true))
+                        lock (kept) kept.Add(((long)region.BaseAddress + offset + i * 4L, !asInt));
+                }
+            }
+            return buffer;
+        }, _ => { });
+        kept.Sort();
+    }
+
+    File.WriteAllLines(file, kept.Select(k => $"{k.Address:X},{(k.IsFloat ? "f" : "i")}"));
+    Console.WriteLine($"{kept.Count:N0} address(es) hold {low:N0} to {high:N0}. Saved to {file}.");
+    if (kept.Count <= 60)
+        foreach (var (address, isFloat) in kept)
+        {
+            var bytes = new byte[4];
+            game.TryReadBytes((nint)address, bytes);
+            Console.WriteLine($"  0x{address:X12}  {(isFloat ? "float" : "int  ")}  {(isFloat ? BitConverter.ToSingle(bytes) : BitConverter.ToInt32(bytes)):N0}");
+        }
+    return 0;
+}
+
 static int Peek(ProcessHandle game, nint address, int length)
 {
     var bytes = new byte[length];
@@ -980,6 +1044,8 @@ static int PrintUsage()
           poke <hexAddress> <byte>
           rtti <hexAddress>                     C++ class of the object at an address
           refs <hexAddress> [--interior 0x80]   who points to this address (and the owner's class)
+          narrow <file> --value 4221 [--rate 1.164] [--tolerance 1]
+                                                find a number on screen; run again after it changes
 
           --pid <pid-or-name>   target a specific process
         """);
