@@ -42,7 +42,8 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Transfer and wage budgets | Clubs tab: see and edit the **transfer budget** and **weekly wage budget**, with the current wage spend. Confirmed in game | ✅ |
 | Scouting budget | Deliberately left alone | — |
 | Injuries | The player editor shows each current injury with a **Heal** button that cuts it to a few days; FM clears it as days pass | ✅ |
-| Bans, morale, fitness | Not located yet | 🔜 |
+| Fitness and match sharpness | Edit both in the player editor (0-10000) or with mass edit. Confirmed in game | ✅ |
+| Bans, morale | Not located yet | 🔜 |
 | Mass edit | "Mass edit…" on the Players, Staff and Clubs lists: change one thing for everyone in the list as filtered (add, subtract, set, multiply by %, raise to at least, cap at most). Two-click confirmation with a real before → after example, one-click undo. Confirmed in game | ✅ |
 | Role ratings | 32 roles scored 0–100 from their key (3x) and preferable (1x) attributes. Every player gets a best role (among positions they can play); pick a role to rank everyone for it, filter by minimum rating, "needs the position (12+)" toggle; the editor lists a player's six best roles; CSV export. **An estimate**: FM and Genie Scout use their own internal formulas | ✅ |
 
@@ -86,7 +87,7 @@ docs/                   Reverse-engineering guide: how everything was found, and
 
 ## Contributing
 The most valuable help is **mapping more fields**: staff Determination, contract bonuses
-and clauses, morale and fitness. `docs/reverse-engineering.md` explains the techniques: value scans, RTTI, statistics across all
+and clauses, and morale. `docs/reverse-engineering.md` explains the techniques: value scans, RTTI, statistics across all
 players, and test edits. When FM updates, a new `layouts/fm27-<build>.json` is usually all that's needed.
 
 ## License

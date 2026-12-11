@@ -35,7 +35,9 @@
       "birthCity": "0x308",
       "dateOfBirth": "0x310",
       "contract": "0x330",
-      "injuries": "0xF8"
+      "injuries": "0xF8",
+      "matchSharpness": "0x258",
+      "condition": "0x25C"
     }
   },
 

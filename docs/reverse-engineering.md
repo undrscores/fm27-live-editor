@@ -101,6 +101,11 @@ how the UI asks the engine for data.
 - How it was found: search for references into the type table to learn the injured player's type, then
   `path <player> <typeTable> --interior 0x3FBF` to follow pointers from the player to it.
 
+### Fitness and match sharpness (found and confirmed)
+- u16, 0-10000, in ACTUAL_PLAYER: **+0x258 match sharpness**, **+0x25C fitness**. Found by comparing two players with
+  different readings against their squad, then confirmed by writing 10000.
+- Morale/happiness is not one of these and is still open.
+
 ### Open leads
 - `db::STADIUM`, `db::COMP`, scouting budget (above).
 - Reputation labels: work out which of +0x25E/+0x260 is current vs home.

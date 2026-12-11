@@ -66,6 +66,8 @@ public static class MassFields
         fields.Add(new("Home Reputation", p => [Num(p.HomeReputation)]));
         fields.Add(new("World Reputation", p => [Num(p.WorldReputation)]));
         fields.Add(new("Height (cm)", p => [Num(p.Height)]));
+        fields.Add(new("Fitness (0-10000)", p => [Num(p.Condition)]));
+        fields.Add(new("Match Sharpness (0-10000)", p => [Num(p.MatchSharpness)]));
 
         // Contract.
         fields.Add(new("Contract · weekly wage", p => WageSlots(p.Contract)));
