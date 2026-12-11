@@ -151,6 +151,7 @@ using (game)
                         double.Parse(options.GetValueOrDefault("tolerance", "1"), CultureInfo.InvariantCulture)),
         "path" when positional.Count >= 2 => PointerPath(game, ParseAddress(positional[0]), ParseAddress(positional[1]),
                         (int)ParseAddress(options.GetValueOrDefault("interior", "0")), int.Parse(options.GetValueOrDefault("depth", "3"))),
+        "rank" when positional.Count >= 1 => Rank(game, string.Join(" ", positional), int.Parse(options.GetValueOrDefault("depth", "2"))),
         "find" when positional.Count >= 1 => FindText(game, string.Join(" ", positional)),
         "strings" when positional.Count >= 1 => ObjectStrings(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x200),
         "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0")), options.GetValueOrDefault("top", "100")),
@@ -1014,6 +1015,68 @@ static int PointerPath(ProcessHandle game, nint start, nint target, int span, in
     return 0;
 }
 
+/// <summary>
+/// Finds numbers that put several objects in a known order. Every object is walked along the same pointer offsets, and a
+/// byte, 16-bit number or float is reported when each higher group is entirely above (or below) the one under it.
+/// <paramref name="groups"/> is "addr,addr;addr;..." from the lowest level to the highest. Read-only.
+/// </summary>
+static int Rank(ProcessHandle game, string groups, int depth)
+{
+    var levels = groups.Split(';').Select(g => g.Split(',').Select(ParseAddress).ToArray()).ToArray();
+    var level = levels.SelectMany((g, i) => g.Select(_ => i)).ToArray();
+    var roots = levels.SelectMany(g => g).ToArray();
+    var queue = new Queue<(nint[] At, string Path, int Depth)>();
+    queue.Enqueue((roots, "", 0));
+    var seen = new HashSet<nint>(roots);
+    var hits = new List<string>();
+
+    while (queue.Count > 0)
+    {
+        var (at, path, d) = queue.Dequeue();
+        int size = d == 0 ? 0x3C8 : 0x80;
+        var blocks = new byte[at.Length][];
+        bool readable = true;
+        for (int i = 0; i < at.Length && readable; i++)
+        {
+            blocks[i] = new byte[size];
+            readable = game.TryReadBytes(at[i], blocks[i]);
+        }
+        if (!readable) continue;
+
+        foreach (var (kind, width, read) in new (string, int, Func<byte[], int, double>)[]
+        {
+            ("u8", 1, (b, o) => b[o]),
+            ("u16", 2, (b, o) => BitConverter.ToInt16(b, o)),
+            ("float", 4, (b, o) => BitConverter.ToSingle(b, o)),
+        })
+        {
+            for (int off = 0; off + width <= size; off += width)
+            {
+                var v = blocks.Select(b => read(b, off)).ToArray();
+                if (v.Any(x => !double.IsFinite(x) || Math.Abs(x) > 20000 || (kind == "float" && x != 0 && Math.Abs(x) < 0.001))) continue;
+                bool up = true, down = true;
+                for (int a = 0; a < v.Length; a++)
+                    for (int b = 0; b < v.Length; b++)
+                        if (level[a] < level[b]) { up &= v[a] < v[b]; down &= v[a] > v[b]; }
+                if (up || down) hits.Add($"{(up ? "rises" : "falls")} {kind,-5} {path}+0x{off:X}: {string.Join(" ", v.Select(x => x.ToString("0.##")))}");
+            }
+        }
+
+        if (d >= depth) continue;
+        for (int off = 0; off + 8 <= size; off += 8)
+        {
+            var next = blocks.Select(b => BitConverter.ToInt64(b, off)).ToArray();
+            if (next.Any(p => p <= 0x1_0000_0000 || p >= 0x7000_0000_0000 || (p & 3) != 0)) continue;
+            // Targets shared by every object (nation, team...) can't tell them apart.
+            if (next.Distinct().Count() < 2 || !seen.Add((nint)next[0])) continue;
+            queue.Enqueue((next.Select(p => (nint)p).ToArray(), $"{path}+0x{off:X}>", d + 1));
+        }
+    }
+    Console.WriteLine($"{hits.Count} candidate(s), lowest level first:");
+    foreach (var hit in hits.Take(80)) Console.WriteLine("  " + hit);
+    return 0;
+}
+
 static int Peek(ProcessHandle game, nint address, int length)
 {
     var bytes = new byte[length];
@@ -1096,6 +1159,7 @@ static int PrintUsage()
           rtti <hexAddress>                     C++ class of the object at an address
           refs <hexAddress> [--interior 0x80]   who points to this address (and the owner's class)
           path <from> <to> [--interior 0x80] [--depth 3]   follow pointers from an object to a target
+          rank "low1,low2;mid;high" [--depth 2]   numbers that put objects in a known order
           narrow <file> --value 4221 [--rate 1.164] [--tolerance 1]
                                                 find a number on screen; run again after it changes
 

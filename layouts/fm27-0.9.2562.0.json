@@ -37,7 +37,8 @@
       "contract": "0x330",
       "injuries": "0xF8",
       "matchSharpness": "0x258",
-      "condition": "0x25C"
+      "condition": "0x25C",
+      "happiness": "0x26C"
     }
   },
 

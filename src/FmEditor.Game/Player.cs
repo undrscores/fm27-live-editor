@@ -26,6 +26,7 @@ public sealed class Player
     public NumberField Height { get; }
     public NumberField Condition { get; }
     public NumberField MatchSharpness { get; }
+    public NumberField Happiness { get; }
 
     /// <summary>All the 16-bit "number" fields, in display order.</summary>
     public IReadOnlyList<NumberField> Numbers { get; }
@@ -54,7 +55,8 @@ public sealed class Player
         Height = new NumberField(memory, "Height (cm)", address + p["height"], 140, 215);
         Condition = new NumberField(memory, "Fitness", address + p["condition"], 0, 10000);
         MatchSharpness = new NumberField(memory, "Match Sharpness", address + p["matchSharpness"], 0, 10000);
-        Numbers = [CurrentAbility, PotentialAbility, CurrentReputation, HomeReputation, WorldReputation, Height, Condition, MatchSharpness];
+        Happiness = new NumberField(memory, "Happiness", address + p["happiness"], 1, 20, oneByte: true);
+        Numbers = [CurrentAbility, PotentialAbility, CurrentReputation, HomeReputation, WorldReputation, Height, Condition, MatchSharpness, Happiness];
     }
 
     public int PersonId => _memory.Read<int>(Address + _layout.Player["personId"]);

@@ -104,7 +104,9 @@ how the UI asks the engine for data.
 ### Fitness and match sharpness (found and confirmed)
 - u16, 0-10000, in ACTUAL_PLAYER: **+0x258 match sharpness**, **+0x25C fitness**. Found by comparing two players with
   different readings against their squad, then confirmed by writing 10000.
-- Morale/happiness is not one of these and is still open.
+- Happiness is a **byte at +0x26C**, 1-20 (about 11-13 "Slightly Happy"/"Happy", 14-15 "Very Happy", 16+ "Delighted").
+  Found with the scanner's `rank` command from six players' readings, then confirmed by writing 20.
+- The byte at contract +0x5A tracks mood too, but FM overwrites it; it is not the value to edit.
 
 ### Open leads
 - `db::STADIUM`, `db::COMP`, scouting budget (above).

@@ -139,7 +139,7 @@
                     </StackPanel>
                 </DockPanel>
 
-                <Expander DockPanel.Dock="Top" Header="Ability, reputation, height and fitness" IsExpanded="{Binding DataContext.NumbersOpen, RelativeSource={RelativeSource AncestorType=Window}}">
+                <Expander DockPanel.Dock="Top" Header="Ability, reputation, height, fitness and happiness" IsExpanded="{Binding DataContext.NumbersOpen, RelativeSource={RelativeSource AncestorType=Window}}">
                 <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
                     <ItemsControl ItemsSource="{Binding Numbers}">
                         <ItemsControl.ItemsPanel>
