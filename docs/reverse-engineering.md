@@ -128,6 +128,11 @@ how the UI asks the engine for data.
 - **Corporate and Youth Recruitment: not found.** Writing 1 to +0x126, +0x109, +0x11D, +0x10B, +0x11F and +0x12D changed
   neither (also not stadium +0xAC/+0x16C/+0x16E or the club +0x148 block +0x30), including after advancing time. They live elsewhere.
   `clubdeep` (pointer BFS ranking three clubs) gives hundreds of unrelated hits; it needs more clubs with known labels.
+- Later finding (7 women's teams with known labels): club details **+0x12D** ranks clubs in exactly the Youth Recruitment
+  order (Arsenal 20, Barcelona 19, Real Madrid 18, Sevilla 17, Jitex 15, Birmingham 14, Zenith 3), but writing it does
+  not change the tile (the value sticks). Corporate follows no byte in that block; only wide-range values in the city and
+  other objects rank in its order, so it is probably calculated. Untested idea: the women's team may inherit both tiles
+  from the men's parent club.
 
 ### Affiliates (partly traced, not editable)
 - Link records hang off **club +0x118 -> array**. Each record (~0x30 bytes) holds two club pointers: for Jitex BK's
