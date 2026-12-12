@@ -1,3 +1,4 @@
+using FmEditor.Memory;
 using FmEditor.Game;
 using Xunit;
 
@@ -72,5 +73,24 @@ public class StaffTests
         staff.Attributes.WriteAll(original);
 
         Assert.Equal(Block, staff.Attributes.ReadAll());
+    }
+
+    [Fact]
+    public void Reputation_is_three_u16_values_and_snapshots_restore_them()
+    {
+        var layout = GameLayout.Load(GameLayout.FindLayoutFile("0.9.2562.0")!);
+        var mem = new FakeMemory();
+        mem.Map((nint)StaffAt, layout.Staff.Size);
+        mem.Write((nint)(StaffAt + layout.Staff["currentReputation"]), (short)8400);   // Carlo Ancelotti
+        mem.Write((nint)(StaffAt + layout.Staff["homeReputation"]), (short)8450);
+        mem.Write((nint)(StaffAt + layout.Staff["worldReputation"]), (short)7975);
+        var staff = new Staff(mem, layout, (nint)StaffAt);
+        Assert.Equal([8400, 8450, 7975], staff.Numbers.Select(n => n.Get()));
+
+        var restore = MassFields.Snapshot(staff);
+        staff.Numbers[2].Set(10000);
+        Assert.Equal(10000, staff.Numbers[2].Get());
+        restore();
+        Assert.Equal(7975, staff.Numbers[2].Get());
     }
 }

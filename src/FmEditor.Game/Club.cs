@@ -22,6 +22,12 @@ public sealed class ClubView
     public string NationName { get; }
     public CurrencyInfo Currency { get; }
 
+    /// <summary>The club's reputation, 0-10000 (u16 in the club object).</summary>
+    public NumberField Reputation { get; }
+
+    /// <summary>Training, Youth and Academy Coaching facilities (1-20); empty when the club has no details block.</summary>
+    public IReadOnlyList<NumberField> Facilities { get; }
+
     /// <summary>Opens the club at <paramref name="address"/> if it has a finance object, else null.</summary>
     public static ClubView? TryOpen(IMemory memory, GameLayout layout, nint address)
     {
@@ -33,7 +39,8 @@ public sealed class ClubView
 
     public ClubView(IMemory memory, GameLayout layout, nint address, nint finance)
     {
-        _memory = _guard = ObjectGuard.Remember(memory, address, address + layout.Club["name"], address + layout.Club["finance"], finance);
+        nint details = FmText.Pointer(memory, address + layout.Club["details"]);
+        _memory = _guard = ObjectGuard.Remember(memory, address, address + layout.Club["name"], address + layout.Club["finance"], finance, address + layout.Club["details"]);
         _layout = layout;
         _finance = finance;
         Address = address;
@@ -41,6 +48,13 @@ public sealed class ClubView
         nint nation = FmText.Pointer(memory, address + layout.Club["nation"]);
         NationName = nation == 0 ? "" : FmText.ReadVia(memory, nation + layout.Nation["name"], 1);
         Currency = CurrencyInfo.Preferred ?? CurrencyInfo.FromNation(memory, layout, nation);
+        Reputation = new NumberField(_memory, "Reputation", address + layout.Club["reputation"], 0, 10000);
+        Facilities = details == 0 ? [] :
+        [
+            new NumberField(_memory, "Training facilities", details + layout.ClubDetails["training"], 1, 20, oneByte: true),
+            new NumberField(_memory, "Youth facilities", details + layout.ClubDetails["youth"], 1, 20, oneByte: true),
+            new NumberField(_memory, "Academy coaching", details + layout.ClubDetails["academyCoaching"], 1, 20, oneByte: true),
+        ];
     }
 
     /// <summary>The balance in the base currency (what is stored). Negative means debt.</summary>

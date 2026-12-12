@@ -113,4 +113,43 @@ public class ClubTests
         Assert.Equal(-5452, row.BaseBalance);
         Assert.Equal(-6347, row.Balance);
     }
+
+    [Fact]
+    public void Reputation_is_a_clamped_u16_in_the_club_object()
+    {
+        var club = Build(out var mem, out var layout);
+        mem.Write((nint)(ClubAt + layout.Club["reputation"]), (short)9400);   // Manchester City
+        Assert.Equal(9400, club.Reputation.Get());
+        club.Reputation.Set(20000);
+        Assert.Equal(10000, club.Reputation.Get());
+        club.Reputation.Set(-5);
+        Assert.Equal(0, club.Reputation.Get());
+    }
+
+    [Fact]
+    public void Facilities_are_bytes_in_the_details_block_and_clamped_to_1_20()
+    {
+        var layout = GameLayout.Load(GameLayout.FindLayoutFile("0.9.2562.0")!);
+        var mem = new FakeMemory();
+        mem.Map((nint)ClubAt, 0x170);
+        mem.Map((nint)FinanceAt, 0x900);
+        mem.Map((nint)0x6000, 0x200);
+        mem.WritePointer((nint)(ClubAt + layout.Club["finance"]), (nint)FinanceAt);
+        mem.WritePointer((nint)(ClubAt + layout.Club["details"]), (nint)0x6000);
+        mem.Write((nint)(0x6000 + layout.ClubDetails["training"]), (byte)12);          // Jitex BK: Good
+        mem.Write((nint)(0x6000 + layout.ClubDetails["youth"]), (byte)10);             // Average
+        mem.Write((nint)(0x6000 + layout.ClubDetails["academyCoaching"]), (byte)14);   // Good
+        var club = new ClubView(mem, layout, (nint)ClubAt, (nint)FinanceAt);
+
+        Assert.Equal([12, 10, 14], club.Facilities.Select(f => f.Get()));
+        club.Facilities[0].Set(99);
+        club.Facilities[1].Set(0);
+        Assert.Equal([20, 1, 14], club.Facilities.Select(f => f.Get()));
+
+        var restore = MassFields.Snapshot(club);
+        club.Facilities[2].Set(1);
+        restore();
+        Assert.Equal(20, club.Facilities[0].Get());
+        Assert.Equal(14, club.Facilities[2].Get());
+    }
 }

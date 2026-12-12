@@ -53,7 +53,10 @@
       "nation": "0x168",
       "personality": "0x170",
       "dateOfBirth": "0x188",
-      "contract": "0x1A8"
+      "contract": "0x1A8",
+      "currentReputation": "0xD4",
+      "homeReputation": "0xD6",
+      "worldReputation": "0xD8"
     }
   },
 
@@ -97,7 +100,13 @@
   "club": {
     "class": ".?AVCLUB@db@@",
     "size": "0x170",
-    "fields": { "name": "0xC0", "shortName": "0xC8", "nation": "0xD8", "city": "0xF8", "finance": "0x150" }
+    "notes": "Reputation is a u16 0-10000 at +0x168, confirmed by ranking Man City 9400, Newcastle 8250, Ajax 7000, Tenerife 6500 and a tiny Swedish club 0 against the game.",
+    "fields": { "name": "0xC0", "shortName": "0xC8", "nation": "0xD8", "city": "0xF8", "details": "0x100", "finance": "0x150", "reputation": "0x168" }
+  },
+
+  "clubDetails": {
+    "notes": "club +0x100 -> a details block (no RTTI). Facilities are one byte each, 1-20, confirmed by live edits on Jitex BK: +0x120 Training (20 showed State of the art), +0x12B Youth (1 showed Poor), +0x12C Academy Coaching (20 showed Exceptional). Corporate and Youth Recruitment are NOT +0x126/+0x109/+0x10B/+0x11D/+0x11F/+0x12D (writing 1 there changed nothing). Real Madrid (women) reads 19/19/16 and IK Zenith 3/2/3.",
+    "fields": { "training": "0x120", "youth": "0x12B", "academyCoaching": "0x12C" }
   },
 
   "contract": {

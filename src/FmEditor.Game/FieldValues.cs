@@ -29,6 +29,7 @@ public static class FieldValues
     public static List<FieldValue> For(Staff s)
     {
         var values = new List<FieldValue>();
+        foreach (var n in s.Numbers) values.Add(Number("Reputation", n.Name, n.Get()));
         var blocks = new Dictionary<FieldGroup, byte[]>();
         foreach (var (title, names) in StaffFieldGroups.Tabs)
             foreach (var name in names)
@@ -49,6 +50,8 @@ public static class FieldValues
         new("Finances", "Overall balance", $"{c.Currency.Symbol}{c.Balance:N0}", c.Balance),
         new("Finances", "Transfer budget", $"{c.Currency.Symbol}{c.TransferBudget:N0}", c.TransferBudget),
         new("Finances", "Wage budget per week", $"{c.Currency.Symbol}{c.WageBudget:N0}", c.WageBudget),
+        Number("Club", "Reputation", c.Reputation.Get()),
+        ..c.Facilities.Select(f => Number("Facilities", f.Name, f.Get())),
     ];
 
     private static void Add(List<FieldValue> values, string title, FieldGroup group)

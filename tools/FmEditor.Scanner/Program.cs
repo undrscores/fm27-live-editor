@@ -87,6 +87,133 @@ if (args[0] == "injuries")
         Console.WriteLine($"  {player.FullName,-28} " + string.Join("; ", injuries.Select(i => $"{i.Name}, {i.Since:dd/MM/yyyy}, {i.Days} days")));
     return 0;
 }
+if (args[0] == "clubcmp")
+{
+    // clubcmp "Manchester City,Paris Saint-Germain;Some Small Club" [--size 0x170]: u16/u8 columns that rank clubs in order (groups high;low).
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int size = (int)ParseAddress(options.GetValueOrDefault("size", "0x170"));
+    var all = session.FindClubs();
+    var named = all.Select(a => (A: a, N: FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1))).ToList();
+    var groups = string.Join(" ", positional).Split(';').Select(g => g.Split(',').Select(n => n.Trim()).Select(n => named.First(x => x.N.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList()).ToList();
+    var bufs = groups.Select(g => g.Select(c => { var b = new byte[size]; session.Process.TryReadBytes(c.A, b); return b; }).ToList()).ToList();
+    Console.WriteLine(string.Join(" | ", groups.Select(g => string.Join(",", g.Select(c => c.N)))));
+    for (int w = 1; w <= 2; w++)
+        for (int off = 0; off + w <= size; off += w)
+        {
+            long V(byte[] b) => w == 1 ? b[off] : BitConverter.ToUInt16(b, off);
+            var gv = bufs.Select(g => g.Select(V).ToList()).ToList();
+            bool ok = true;
+            for (int i = 0; i + 1 < gv.Count; i++) if (gv[i].Min() <= gv[i + 1].Max()) ok = false;
+            if (ok && gv.SelectMany(x => x).Distinct().Count() > 1)
+                Console.WriteLine($"  +0x{off:X3} w{w}: " + string.Join(" | ", gv.Select(g => string.Join(",", g))));
+        }
+    return 0;
+}
+if (args[0] == "clubptrs")
+{
+    // clubptrs "Club Name" [--size 0x170]: the class of every object the club points to, with a hex peek of the target.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int size = (int)ParseAddress(options.GetValueOrDefault("size", "0x170"));
+    string want = string.Join(" ", positional);
+    var addr = session.FindClubs().First(a => FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1).Equals(want, StringComparison.OrdinalIgnoreCase));
+    Console.WriteLine($"{want} at 0x{addr:X}");
+    var b = new byte[size]; session.Process.TryReadBytes(addr, b);
+    for (int off = 8; off + 8 <= size; off += 8)
+    {
+        nint p = (nint)BitConverter.ToInt64(b, off);
+        if (p < 0x10000) continue;
+        string cls = "?"; try { cls = FmEditor.Memory.Rtti.GetClassName(session.Process, p) ?? "?"; } catch { }
+        Console.WriteLine($"  +0x{off:X3} -> 0x{p:X} {cls}");
+    }
+    return 0;
+}
+if (args[0] == "clubhop")
+{
+    // clubhop "high club;low club" [--max 20]: one pointer hop out of each club; byte columns whose values rank the groups in order (high > low) and stay <= max.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int max = int.Parse(options.GetValueOrDefault("max", "20"));
+    var named = session.FindClubs().Select(a => (A: a, N: FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1))).ToList();
+    var groups = string.Join(" ", positional).Split(';').Select(g => g.Split(',').Select(n => n.Trim().StartsWith("0x") ? (nint)ParseAddress(n.Trim()) : named.First(x => x.N.Equals(n.Trim(), StringComparison.OrdinalIgnoreCase)).A).ToList()).ToList();
+    for (int po = 8; po < 0x170; po += 8)
+    {
+        var tgt = groups.Select(g => g.Select(c => (nint)session.Process.Read<long>(c + po)).ToList()).ToList();
+        if (tgt.SelectMany(x => x).Any(p => p < 0x10000 || p > 0x7FFFFFFFFFFF)) continue;
+        var bufs = tgt.Select(g => g.Select(p => { var b = new byte[0x200]; return session.Process.TryReadBytes(p, b) ? b : null; }).ToList()).ToList();
+        if (bufs.SelectMany(x => x).Any(b => b is null)) continue;
+        for (int off = 0; off < 0x200; off++)
+        {
+            var gv = bufs.Select(g => g.Select(b => (int)b![off]).ToList()).ToList();
+            bool ok = gv.SelectMany(x => x).All(v => v <= max);
+            for (int i = 0; ok && i + 1 < gv.Count; i++) if (gv[i].Min() <= gv[i + 1].Max()) ok = false;
+            if (ok) Console.WriteLine($"  club+0x{po:X3} -> +0x{off:X3}: " + string.Join(" | ", gv.Select(g => string.Join(",", g))));
+        }
+    }
+    return 0;
+}
+if (args[0] == "clubblock")
+{
+    // clubblock "A;B;C" [--ptr 0x100] [--from 0x100] [--len 0x30]: bytes of the object club+ptr points to, per club.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int ptr = (int)ParseAddress(options.GetValueOrDefault("ptr", "0x100")), from = (int)ParseAddress(options.GetValueOrDefault("from", "0x100")), len = (int)ParseAddress(options.GetValueOrDefault("len", "0x30"));
+    var named = session.FindClubs().Select(a => (A: a, N: FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1))).ToList();
+    foreach (var n in string.Join(" ", positional).Split(';'))
+        foreach (var c in named.Where(x => x.N.Equals(n.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            nint p = (nint)session.Process.Read<long>(c.A + ptr);
+            var b = new byte[len]; session.Process.TryReadBytes(p + from, b);
+            Console.WriteLine($"{c.N,-24} 0x{c.A:X} " + string.Join(" ", b.Select(x => x.ToString().PadLeft(3))));
+        }
+    return 0;
+}
+if (args[0] == "clubdeep")
+{
+    // clubdeep "high;mid;low" [--depth 3] [--max 20] [--loose]: follow pointers out of each club (addresses 0x.. or names) and list byte
+    // columns that rank the groups in order. --loose allows the first two groups to tie (e.g. "RM,J;Z").
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int max = int.Parse(options.GetValueOrDefault("max", "20")), depth = int.Parse(options.GetValueOrDefault("depth", "3"));
+    var named = session.FindClubs().Select(a => (A: a, N: FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1))).ToList();
+    var groups = string.Join(" ", positional).Split(';').Select(g => g.Split(',').Select(n => n.Trim().StartsWith("0x") ? (nint)ParseAddress(n.Trim()) : named.First(x => x.N.Equals(n.Trim(), StringComparison.OrdinalIgnoreCase)).A).ToList()).ToList();
+    var flat = groups.SelectMany(g => g).ToArray();
+    var gi = groups.SelectMany((g, i) => g.Select(_ => i)).ToArray();
+    var queue = new Queue<(nint[] At, string Path, int D)>();
+    queue.Enqueue((flat, "", 0));
+    var seen = new HashSet<nint>(flat);
+    int hits = 0;
+    while (queue.Count > 0)
+    {
+        var (at, path, d) = queue.Dequeue();
+        var blocks = new byte[at.Length][];
+        bool ok = true;
+        for (int i = 0; i < at.Length && ok; i++) { blocks[i] = new byte[0x200]; ok = session.Process.TryReadBytes(at[i], blocks[i]); }
+        if (!ok) continue;
+        if (d > 0)
+            for (int off = 0; off < 0x200; off++)
+            {
+                var v = blocks.Select(b => (int)b[off]).ToArray();
+                if (v.Any(x => x > max)) continue;
+                bool good = true;
+                for (int a = 0; a < v.Length && good; a++)
+                    for (int b = 0; b < v.Length && good; b++)
+                        if (gi[a] < gi[b]) { bool tieOk = options.ContainsKey("loose") && gi[a] == 0 && gi[b] == 0; good = v[a] > v[b] || false; }
+                if (good && v.Distinct().Count() > 1 && hits++ < 120) Console.WriteLine($"  {path}+0x{off:X}: " + string.Join(" | ", groups.Select((g, k) => string.Join(",", v.Where((_, i) => gi[i] == k)))));
+            }
+        if (d >= depth) continue;
+        for (int off = 0; off + 8 <= 0x200; off += 8)
+        {
+            var next = blocks.Select(b => BitConverter.ToInt64(b, off)).ToArray();
+            if (next.Any(p => p <= 0x1_0000_0000 || p >= 0x7000_0000_0000 || (p & 3) != 0)) continue;
+            if (next.Distinct().Count() < 2 || !seen.Add((nint)next[0])) continue;
+            queue.Enqueue((next.Select(p => (nint)p).ToArray(), $"{path}+0x{off:X}>", d + 1));
+        }
+    }
+    Console.WriteLine($"{hits} hit(s).");
+    return 0;
+}
 if (args[0] == "findseq")
     return FindSeq(options.GetValueOrDefault("values") ?? "", options);
 if (args[0] == "contract")
@@ -152,6 +279,7 @@ using (game)
         "path" when positional.Count >= 2 => PointerPath(game, ParseAddress(positional[0]), ParseAddress(positional[1]),
                         (int)ParseAddress(options.GetValueOrDefault("interior", "0")), int.Parse(options.GetValueOrDefault("depth", "3"))),
         "rank" when positional.Count >= 1 => Rank(game, string.Join(" ", positional), int.Parse(options.GetValueOrDefault("depth", "2"))),
+        "table" when positional.Count >= 1 => Table(game, string.Join(" ", positional), (int)ParseAddress(options.GetValueOrDefault("reach", "0x4000")), (int)ParseAddress(options.GetValueOrDefault("before", "0x80")), options.ContainsKey("ids")),
         "find" when positional.Count >= 1 => FindText(game, string.Join(" ", positional)),
         "strings" when positional.Count >= 1 => ObjectStrings(game, ParseAddress(positional[0]), positional.Count > 1 ? ParseNumber(positional[1]) : 0x200),
         "refs" when positional.Count >= 1 => Refs(game, ParseAddress(positional[0]), (int)ParseAddress(options.GetValueOrDefault("interior", "0")), options.GetValueOrDefault("top", "100")),
@@ -1033,7 +1161,7 @@ static int Rank(ProcessHandle game, string groups, int depth)
     while (queue.Count > 0)
     {
         var (at, path, d) = queue.Dequeue();
-        int size = d == 0 ? 0x3C8 : 0x80;
+        int size = d == 0 ? 0x3C8 : 0x200;
         var blocks = new byte[at.Length][];
         bool readable = true;
         for (int i = 0; i < at.Length && readable; i++)
@@ -1074,6 +1202,72 @@ static int Rank(ProcessHandle game, string groups, int depth)
     }
     Console.WriteLine($"{hits.Count} candidate(s), lowest level first:");
     foreach (var hit in hits.Take(80)) Console.WriteLine("  " + hit);
+    return 0;
+}
+
+/// <summary>
+/// Finds tables with one entry per player: places where pointers to all the given players lie close together. For each
+/// such cluster, <see cref="Rank"/> compares the entries. <paramref name="groups"/> is as for Rank. Read-only.
+/// </summary>
+static int Table(ProcessHandle game, string groups, int reach, int before, bool byIdOnly)
+{
+    var levels = groups.Split(';').Select(g => g.Split(',').Select(ParseAddress).ToArray()).ToArray();
+    var players = levels.SelectMany(g => g).ToArray();
+    var index = new Dictionary<long, int>();
+    for (int i = 0; i < players.Length; i++) { index[players[i]] = i; index[players[i] + 0x288] = i; }
+    // Some tables name players by person ID instead of by pointer.
+    var byId = new Dictionary<int, int>();
+    var idBytes = new byte[4];
+    for (int i = 0; i < players.Length; i++)
+        if (game.TryReadBytes(players[i] + 0x290, idBytes)) byId[BitConverter.ToInt32(idBytes)] = i;
+
+    var hits = new List<(long At, int Player)>();
+    const int chunk = 4 * 1024 * 1024;
+    Parallel.ForEach(game.GetWritableRegions().Where(r => r.Type == RegionType.Private).ToList(), () => new byte[chunk], (region, _, buffer) =>
+    {
+        for (long offset = 0; offset < region.Size; offset += chunk)
+        {
+            int length = (int)Math.Min(chunk, region.Size - offset);
+            if (!game.TryReadBytes(region.BaseAddress + (nint)offset, buffer.AsSpan(0, length))) continue;
+            var qwords = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, long>(buffer.AsSpan(0, length & ~7));
+            if (byIdOnly)
+            {
+                var ints = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, int>(buffer.AsSpan(0, length & ~3));
+                for (int i = 0; i < ints.Length; i++)
+                    if (byId.TryGetValue(ints[i], out int who))
+                        lock (hits) hits.Add(((long)region.BaseAddress + offset + i * 4L, who));
+                continue;
+            }
+            for (int i = 0; i < qwords.Length; i++)
+                if (index.TryGetValue(qwords[i], out int player))
+                    lock (hits) hits.Add(((long)region.BaseAddress + offset + i * 8L, player));
+        }
+        return buffer;
+    }, _ => { });
+    hits.Sort();
+
+    // Walk the hits; each time a window holds every player once, treat it as one table.
+    var tables = new List<long[]>();
+    var strides = new HashSet<string>();
+    for (int start = 0; start < hits.Count; start++)
+    {
+        var at = new long[players.Length];
+        int have = 0, i = start;
+        for (; i < hits.Count && hits[i].At - hits[start].At <= reach && have < players.Length; i++)
+            if (at[hits[i].Player] == 0) { at[hits[i].Player] = hits[i].At; have++; }
+        if (have < players.Length) continue;
+        tables.Add(at);
+        start = i - 1;
+    }
+    Console.WriteLine($"{hits.Count:N0} pointers to these players; {tables.Count} table(s) holding all {players.Length}.");
+
+    foreach (var at in tables.Take(12))
+    {
+        Console.WriteLine($"-- table at 0x{at.Min():X}..0x{at.Max():X}, entries: {string.Join(" ", at.Select(a => (a - at.Min()).ToString("X")))}");
+        int n = 0;
+        var text = string.Join(";", levels.Select(g => string.Join(",", g.Select(_ => $"0x{at[n++] - before:X}"))));
+        Rank(game, text, 1);
+    }
     return 0;
 }
 
