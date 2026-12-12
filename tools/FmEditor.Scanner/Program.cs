@@ -87,6 +87,88 @@ if (args[0] == "injuries")
         Console.WriteLine($"  {player.FullName,-28} " + string.Join("; ", injuries.Select(i => $"{i.Name}, {i.Since:dd/MM/yyyy}, {i.Days} days")));
     return 0;
 }
+if (args[0] == "clubcmp")
+{
+    // clubcmp "Manchester City,Paris Saint-Germain;Some Small Club" [--size 0x170]: u16/u8 columns that rank clubs in order (groups high;low).
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int size = (int)ParseAddress(options.GetValueOrDefault("size", "0x170"));
+    var all = session.FindClubs();
+    var named = all.Select(a => (A: a, N: FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1))).ToList();
+    var groups = string.Join(" ", positional).Split(';').Select(g => g.Split(',').Select(n => n.Trim()).Select(n => named.First(x => x.N.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList()).ToList();
+    var bufs = groups.Select(g => g.Select(c => { var b = new byte[size]; session.Process.TryReadBytes(c.A, b); return b; }).ToList()).ToList();
+    Console.WriteLine(string.Join(" | ", groups.Select(g => string.Join(",", g.Select(c => c.N)))));
+    for (int w = 1; w <= 2; w++)
+        for (int off = 0; off + w <= size; off += w)
+        {
+            long V(byte[] b) => w == 1 ? b[off] : BitConverter.ToUInt16(b, off);
+            var gv = bufs.Select(g => g.Select(V).ToList()).ToList();
+            bool ok = true;
+            for (int i = 0; i + 1 < gv.Count; i++) if (gv[i].Min() <= gv[i + 1].Max()) ok = false;
+            if (ok && gv.SelectMany(x => x).Distinct().Count() > 1)
+                Console.WriteLine($"  +0x{off:X3} w{w}: " + string.Join(" | ", gv.Select(g => string.Join(",", g))));
+        }
+    return 0;
+}
+if (args[0] == "clubptrs")
+{
+    // clubptrs "Club Name" [--size 0x170]: the class of every object the club points to, with a hex peek of the target.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int size = (int)ParseAddress(options.GetValueOrDefault("size", "0x170"));
+    string want = string.Join(" ", positional);
+    var addr = session.FindClubs().First(a => FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1).Equals(want, StringComparison.OrdinalIgnoreCase));
+    Console.WriteLine($"{want} at 0x{addr:X}");
+    var b = new byte[size]; session.Process.TryReadBytes(addr, b);
+    for (int off = 8; off + 8 <= size; off += 8)
+    {
+        nint p = (nint)BitConverter.ToInt64(b, off);
+        if (p < 0x10000) continue;
+        string cls = "?"; try { cls = FmEditor.Memory.Rtti.GetClassName(session.Process, p) ?? "?"; } catch { }
+        Console.WriteLine($"  +0x{off:X3} -> 0x{p:X} {cls}");
+    }
+    return 0;
+}
+if (args[0] == "clubhop")
+{
+    // clubhop "high club;low club" [--max 20]: one pointer hop out of each club; byte columns whose values rank the groups in order (high > low) and stay <= max.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int max = int.Parse(options.GetValueOrDefault("max", "20"));
+    var named = session.FindClubs().Select(a => (A: a, N: FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1))).ToList();
+    var groups = string.Join(" ", positional).Split(';').Select(g => g.Split(',').Select(n => n.Trim().StartsWith("0x") ? (nint)ParseAddress(n.Trim()) : named.First(x => x.N.Equals(n.Trim(), StringComparison.OrdinalIgnoreCase)).A).ToList()).ToList();
+    for (int po = 8; po < 0x170; po += 8)
+    {
+        var tgt = groups.Select(g => g.Select(c => (nint)session.Process.Read<long>(c + po)).ToList()).ToList();
+        if (tgt.SelectMany(x => x).Any(p => p < 0x10000 || p > 0x7FFFFFFFFFFF)) continue;
+        var bufs = tgt.Select(g => g.Select(p => { var b = new byte[0x200]; return session.Process.TryReadBytes(p, b) ? b : null; }).ToList()).ToList();
+        if (bufs.SelectMany(x => x).Any(b => b is null)) continue;
+        for (int off = 0; off < 0x200; off++)
+        {
+            var gv = bufs.Select(g => g.Select(b => (int)b![off]).ToList()).ToList();
+            bool ok = gv.SelectMany(x => x).All(v => v <= max);
+            for (int i = 0; ok && i + 1 < gv.Count; i++) if (gv[i].Min() <= gv[i + 1].Max()) ok = false;
+            if (ok) Console.WriteLine($"  club+0x{po:X3} -> +0x{off:X3}: " + string.Join(" | ", gv.Select(g => string.Join(",", g))));
+        }
+    }
+    return 0;
+}
+if (args[0] == "clubblock")
+{
+    // clubblock "A;B;C" [--ptr 0x100] [--from 0x100] [--len 0x30]: bytes of the object club+ptr points to, per club.
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int ptr = (int)ParseAddress(options.GetValueOrDefault("ptr", "0x100")), from = (int)ParseAddress(options.GetValueOrDefault("from", "0x100")), len = (int)ParseAddress(options.GetValueOrDefault("len", "0x30"));
+    var named = session.FindClubs().Select(a => (A: a, N: FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1))).ToList();
+    foreach (var n in string.Join(" ", positional).Split(';'))
+        foreach (var c in named.Where(x => x.N.Equals(n.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            nint p = (nint)session.Process.Read<long>(c.A + ptr);
+            var b = new byte[len]; session.Process.TryReadBytes(p + from, b);
+            Console.WriteLine($"{c.N,-24} 0x{c.A:X} " + string.Join(" ", b.Select(x => x.ToString().PadLeft(3))));
+        }
+    return 0;
+}
 if (args[0] == "findseq")
     return FindSeq(options.GetValueOrDefault("values") ?? "", options);
 if (args[0] == "contract")

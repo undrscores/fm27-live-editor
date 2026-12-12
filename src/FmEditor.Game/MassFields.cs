@@ -135,6 +135,11 @@ public static class MassFields
             fields.Add(new($"Personality · {t}", s => [new ValueSlot(() => s.Personality.Get(t), v => s.Personality.Set(t, (int)v))]));
         }
 
+        foreach (var n in new[] { "Current Reputation", "Home Reputation", "World Reputation" }.Select((name, i) => (name, i)))
+        {
+            int i = n.i;
+            fields.Add(new(n.name, s => [Num(s.Numbers[i])]));
+        }
         fields.Add(new("Contract · weekly wage", s => WageSlots(s.Contract)));
         fields.Add(new("Contract · expiry year", s => ExpirySlots(s.Contract)));
 
@@ -151,12 +156,14 @@ public static class MassFields
     {
         var block = s.Attributes.ReadAll();
         var personality = s.Personality.ReadAll();
+        var numbers = s.Numbers.Select(n => n.Get()).ToArray();
         var contract = s.Contract;
         var contractState = contract?.Snapshot();
         return () =>
         {
             s.Attributes.WriteAll(block);
             s.Personality.WriteAll(personality);
+            for (int i = 0; i < numbers.Length; i++) s.Numbers[i].SetRaw(numbers[i]);
             if (contract is not null && contractState is { } saved) contract.Restore(saved);
         };
     }
@@ -168,16 +175,24 @@ public static class MassFields
         new("Overall balance", c => [new ValueSlot(() => c.Balance, v => c.Balance = v)]),
         new("Transfer budget", c => [new ValueSlot(() => c.TransferBudget, v => c.TransferBudget = v)]),
         new("Wage budget per week", c => [new ValueSlot(() => c.WageBudget, v => c.WageBudget = v)]),
+        new("Reputation (0-10000)", c => [Num(c.Reputation)]),
+        new("Training facilities (1-20)", c => c.Facilities.Take(1).Select(Num)),
+        new("Youth facilities (1-20)", c => c.Facilities.Skip(1).Take(1).Select(Num)),
+        new("Academy coaching (1-20)", c => c.Facilities.Skip(2).Take(1).Select(Num)),
     ];
 
     public static Action Snapshot(ClubView c)
     {
         int balance = c.BaseBalance, transfer = c.BaseTransferBudget, wage = c.BaseWageBudget;
+        int reputation = c.Reputation.Get();
+        var facilities = c.Facilities.Select(f => f.Get()).ToArray();
         return () =>
         {
             c.BaseBalance = balance;
             c.BaseTransferBudget = transfer;
             c.BaseWageBudget = wage;
+            c.Reputation.SetRaw(reputation);
+            for (int i = 0; i < facilities.Length; i++) c.Facilities[i].SetRaw(facilities[i]);
         };
     }
 

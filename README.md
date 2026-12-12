@@ -44,6 +44,9 @@ It's a free, open alternative to closed-source tools like FMRTE (editing) and FM
 | Injuries | The player editor shows each current injury with a **Heal** button that cuts it to a few days; FM clears it as days pass | ✅ |
 | Fitness and match sharpness | Edit both in the player editor (0-10000) or with mass edit. Confirmed in game | ✅ |
 | Happiness | Edit it (1-20) in the player editor or with mass edit. Confirmed in game | ✅ |
+| Club and staff reputation | Edit a club's reputation (0-10000, offsets confirmed against the game by ranking clubs) and staff reputation (current/home/world, labels unverified). In the editors and mass edit | ✅ |
+| Club facilities | Training, Youth and Academy Coaching (1-20) in the club editor and mass edit. Confirmed in game by live edits. **Corporate and Youth Recruitment are not located yet** | ✅ / 🔜 |
+| Affiliates | Link records found (see docs/reverse-engineering.md) but not editable yet | 🔜 |
 | Bans | Not located yet | 🔜 |
 | Mass edit | "Mass edit…" on the Players, Staff and Clubs lists: change one thing for everyone in the list as filtered (add, subtract, set, multiply by %, raise to at least, cap at most). Two-click confirmation with a real before → after example, one-click undo. Confirmed in game | ✅ |
 | Role ratings | 32 roles scored 0–100 from their key (3x) and preferable (1x) attributes. Every player gets a best role (among positions they can play); pick a role to rank everyone for it, filter by minimum rating, "needs the position (12+)" toggle; the editor lists a player's six best roles; CSV export. **An estimate**: FM and Genie Scout use their own internal formulas | ✅ |

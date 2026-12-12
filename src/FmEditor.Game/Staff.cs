@@ -35,6 +35,9 @@ public sealed class Staff
     /// </summary>
     public FieldGroup Personality { get; }
 
+    /// <summary>Current, home and world reputation (0-10000), the same trio and order as a player's.</summary>
+    public IReadOnlyList<NumberField> Numbers { get; }
+
     public Staff(IMemory memory, GameLayout layout, nint address)
     {
         _memory = memory;
@@ -48,6 +51,12 @@ public sealed class Staff
         Attributes = new FieldGroup(memory, block, layout.StaffAttributes);
         Tendencies = new FieldGroup(memory, block, layout.StaffTendencies);
         Personality = new FieldGroup(memory, address + layout.Staff["personality"], layout.Personality);
+        Numbers =
+        [
+            new NumberField(memory, "Current Reputation", address + layout.Staff["currentReputation"], 0, 10000),
+            new NumberField(memory, "Home Reputation", address + layout.Staff["homeReputation"], 0, 10000),
+            new NumberField(memory, "World Reputation", address + layout.Staff["worldReputation"], 0, 10000),
+        ];
     }
 
     public int PersonId => _memory.Read<int>(Address + _layout.Staff["personId"]);

@@ -116,6 +116,23 @@ how the UI asks the engine for data.
   copies of squad details, not familiarity.
 - Next idea: train a brand-new tactic and look for values that rise across the whole squad.
 
+
+### Club and staff reputation, facilities (found)
+- Club reputation: u16 0-10000 at **club +0x168**. Found with the scanner's `clubcmp` (columns that rank clubs in a known
+  order): Man City 9400, Newcastle 8250, Ajax 7000, Tenerife 6500, a tiny Swedish club 0.
+- Staff reputation: three u16 at **staff +0xD4/+0xD6/+0xD8**, same trio as a player's (Guardiola 9500 x3, Ancelotti
+  8400/8450/7975). Current vs home unverified.
+- Facilities: club +0x100 -> a details block (no RTTI). Bytes, 1-20: **+0x120 Training**, **+0x12B Youth**,
+  **+0x12C Academy Coaching**. Confirmed by writing 20/1/20 to Jitex BK (showed State of the art / Poor / Exceptional).
+  Method: three clubs with known labels (`clubhop`, `clubblock`), then live writes.
+- **Corporate and Youth Recruitment: not found.** Writing 1 to +0x126, +0x109, +0x11D, +0x10B, +0x11F and +0x12D changed
+  neither. The bytes in that block look like a copy of reputation/other data; they may live in another object.
+
+### Affiliates (partly traced, not editable)
+- Link records hang off **club +0x118 -> array**. Each record (~0x30 bytes) holds two club pointers: for Jitex BK's
+  IK Zenith link `[Jitex][Zenith]`, and for Real Madrid `[Real Madrid][Jitex]` (order differs; direction/type
+  not decoded). `03 32 32` bytes sit beside the pointers (maybe type and percentages). Swapping the other club's pointer
+  looks feasible; adding or removing links means resizing an array the game owns, which has not been attempted.
 ### Open leads
 - `db::STADIUM`, `db::COMP`, scouting budget (above).
 - Reputation labels: work out which of +0x25E/+0x260 is current vs home.

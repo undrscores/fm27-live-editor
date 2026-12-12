@@ -24,6 +24,9 @@ public sealed partial class ClubEditorViewModel : ObservableObject
     /// <summary>The balance as text so large numbers and a leading minus are easy to type.</summary>
     [ObservableProperty] private string _balance = "";
 
+    public IReadOnlyList<NumberFieldViewModel> Numbers { get; }
+    public IReadOnlyList<NumberFieldViewModel> Facilities { get; }
+
     [ObservableProperty] private string _transferBudget = "";
     [ObservableProperty] private string _wageBudget = "";
 
@@ -38,6 +41,8 @@ public sealed partial class ClubEditorViewModel : ObservableObject
         Name = club.Name;
         Details = club.NationName;
         _originals = originals;
+        Numbers = [new(club.Reputation, status, "0-10000. FM shows it as stars and a prestige word")];
+        Facilities = club.Facilities.Select(f => new NumberFieldViewModel(f, status, "1-20. 1 shows as Poor, 20 as State of the art / Exceptional")).ToList();
         originals.Remember(club);
         Refresh();
     }
@@ -51,6 +56,8 @@ public sealed partial class ClubEditorViewModel : ObservableObject
             Balance = _club.Balance.ToString("N0", CultureInfo.InvariantCulture);
             TransferBudget = _club.TransferBudget.ToString("N0", CultureInfo.InvariantCulture);
             WageBudget = _club.WageBudget.ToString("N0", CultureInfo.InvariantCulture);
+            foreach (var n in Numbers) n.Refresh();
+            foreach (var f in Facilities) f.Refresh();
             OnPropertyChanged(nameof(Note));
             OnPropertyChanged(nameof(WageNote));
         }

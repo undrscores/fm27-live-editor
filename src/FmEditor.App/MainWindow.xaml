@@ -272,6 +272,22 @@
             </Border>
         </DataTemplate>
 
+        <!-- One slider + box row for a NumberFieldViewModel (reputation, ...). -->
+        <DataTemplate x:Key="NumberRow" DataType="{x:Type vm:NumberFieldViewModel}">
+            <Grid Margin="4,4" ToolTip="{Binding Note}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="140"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="60"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
+                <Slider Grid.Column="1" Minimum="{Binding Min}" Maximum="{Binding Max}" Value="{Binding Value, Delay=150}"
+                        IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" Margin="8,0"/>
+                <TextBox Grid.Column="2" Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
+                         HorizontalContentAlignment="Center" FontWeight="SemiBold"/>
+            </Grid>
+        </DataTemplate>
+
         <!-- ===== Club editor ===== -->
         <DataTemplate DataType="{x:Type vm:ClubEditorViewModel}">
             <StackPanel Margin="16">
@@ -285,6 +301,22 @@
                         <TextBlock Text="{Binding Details}" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
                     </StackPanel>
                 </DockPanel>
+                <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="14,8" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="Reputation" FontWeight="SemiBold" Margin="4,0,0,2"/>
+                        <ItemsControl ItemsSource="{Binding Numbers}" ItemTemplate="{StaticResource NumberRow}"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="14,8" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="Facilities" FontWeight="SemiBold" Margin="4,0,0,2"/>
+                        <ItemsControl ItemsSource="{Binding Facilities}" ItemTemplate="{StaticResource NumberRow}"/>
+                        <TextBlock Style="{StaticResource Label}" TextWrapping="Wrap" Margin="4,4,0,0"
+                                   Text="Reopen Club Profile in FM to see changes. Corporate and Youth Recruitment aren't located yet, so they can't be edited."/>
+                    </StackPanel>
+                </Border>
+
 
                 <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="14,12" Margin="0,0,0,10">
                     <StackPanel>
@@ -345,6 +377,11 @@
                                Text="Staff attributes use FM's 1–20 scale (FM shows them as words, e.g. 12–14 = Good, 19–20 = Outstanding). Determination isn't located yet. The Unmapped tab holds bytes FM doesn't show."/>
                 </Border>
                 <ContentControl DockPanel.Dock="Top" Content="{Binding Contract}"/>
+                <Expander DockPanel.Dock="Top" Header="Reputation">
+                    <Border Background="{StaticResource PanelAlt}" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
+                        <ItemsControl ItemsSource="{Binding Numbers}" ItemTemplate="{StaticResource NumberRow}"/>
+                    </Border>
+                </Expander>
 
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <Button Style="{StaticResource SmallButton}" Content="All attributes 20" Command="{Binding MaxAttributesCommand}"/>

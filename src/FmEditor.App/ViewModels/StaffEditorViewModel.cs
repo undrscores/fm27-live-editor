@@ -18,6 +18,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     public string Details { get; }
     public IReadOnlyList<FieldCategoryViewModel> Categories { get; }
     public ContractViewModel? Contract { get; }
+    public IReadOnlyList<NumberFieldViewModel> Numbers { get; }
 
     public StaffEditorViewModel(StaffSummary summary, OriginalStore originals, Action<string> status)
     {
@@ -29,6 +30,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
 
         FullName = summary.Name;
         Contract = ContractViewModel.TryCreate(_staff.Contract, status);
+        Numbers = _staff.Numbers.Select(n => new NumberFieldViewModel(n, status, "0-10000; which of current and home is which is unverified")).ToList();
         Details = string.Join("  ·  ", new[]
         {
             summary.Nation,
@@ -70,6 +72,7 @@ public sealed partial class StaffEditorViewModel : ObservableObject
     {
         foreach (var f in Categories.SelectMany(c => c.Fields)) f.Refresh();
         Contract?.Refresh();
+        foreach (var n in Numbers) n.Refresh();
     }
 
     [RelayCommand]
