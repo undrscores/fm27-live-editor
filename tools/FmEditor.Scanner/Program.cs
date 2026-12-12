@@ -169,6 +169,51 @@ if (args[0] == "clubblock")
         }
     return 0;
 }
+if (args[0] == "clubdeep")
+{
+    // clubdeep "high;mid;low" [--depth 3] [--max 20] [--loose]: follow pointers out of each club (addresses 0x.. or names) and list byte
+    // columns that rank the groups in order. --loose allows the first two groups to tie (e.g. "RM,J;Z").
+    var layout = FmEditor.Game.GameLayout.Load(FmEditor.Game.GameLayout.FindLayoutFile()!);
+    using var session = FmEditor.Game.GameSession.Attach(layout, options.GetValueOrDefault("pid"), write: false);
+    int max = int.Parse(options.GetValueOrDefault("max", "20")), depth = int.Parse(options.GetValueOrDefault("depth", "3"));
+    var named = session.FindClubs().Select(a => (A: a, N: FmEditor.Game.FmText.ReadVia(session.Process, a + layout.Club["name"], 1))).ToList();
+    var groups = string.Join(" ", positional).Split(';').Select(g => g.Split(',').Select(n => n.Trim().StartsWith("0x") ? (nint)ParseAddress(n.Trim()) : named.First(x => x.N.Equals(n.Trim(), StringComparison.OrdinalIgnoreCase)).A).ToList()).ToList();
+    var flat = groups.SelectMany(g => g).ToArray();
+    var gi = groups.SelectMany((g, i) => g.Select(_ => i)).ToArray();
+    var queue = new Queue<(nint[] At, string Path, int D)>();
+    queue.Enqueue((flat, "", 0));
+    var seen = new HashSet<nint>(flat);
+    int hits = 0;
+    while (queue.Count > 0)
+    {
+        var (at, path, d) = queue.Dequeue();
+        var blocks = new byte[at.Length][];
+        bool ok = true;
+        for (int i = 0; i < at.Length && ok; i++) { blocks[i] = new byte[0x200]; ok = session.Process.TryReadBytes(at[i], blocks[i]); }
+        if (!ok) continue;
+        if (d > 0)
+            for (int off = 0; off < 0x200; off++)
+            {
+                var v = blocks.Select(b => (int)b[off]).ToArray();
+                if (v.Any(x => x > max)) continue;
+                bool good = true;
+                for (int a = 0; a < v.Length && good; a++)
+                    for (int b = 0; b < v.Length && good; b++)
+                        if (gi[a] < gi[b]) { bool tieOk = options.ContainsKey("loose") && gi[a] == 0 && gi[b] == 0; good = v[a] > v[b] || false; }
+                if (good && v.Distinct().Count() > 1 && hits++ < 120) Console.WriteLine($"  {path}+0x{off:X}: " + string.Join(" | ", groups.Select((g, k) => string.Join(",", v.Where((_, i) => gi[i] == k)))));
+            }
+        if (d >= depth) continue;
+        for (int off = 0; off + 8 <= 0x200; off += 8)
+        {
+            var next = blocks.Select(b => BitConverter.ToInt64(b, off)).ToArray();
+            if (next.Any(p => p <= 0x1_0000_0000 || p >= 0x7000_0000_0000 || (p & 3) != 0)) continue;
+            if (next.Distinct().Count() < 2 || !seen.Add((nint)next[0])) continue;
+            queue.Enqueue((next.Select(p => (nint)p).ToArray(), $"{path}+0x{off:X}>", d + 1));
+        }
+    }
+    Console.WriteLine($"{hits} hit(s).");
+    return 0;
+}
 if (args[0] == "findseq")
     return FindSeq(options.GetValueOrDefault("values") ?? "", options);
 if (args[0] == "contract")

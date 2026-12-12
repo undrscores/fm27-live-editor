@@ -126,7 +126,8 @@ how the UI asks the engine for data.
   **+0x12C Academy Coaching**. Confirmed by writing 20/1/20 to Jitex BK (showed State of the art / Poor / Exceptional).
   Method: three clubs with known labels (`clubhop`, `clubblock`), then live writes.
 - **Corporate and Youth Recruitment: not found.** Writing 1 to +0x126, +0x109, +0x11D, +0x10B, +0x11F and +0x12D changed
-  neither. The bytes in that block look like a copy of reputation/other data; they may live in another object.
+  neither (also not stadium +0xAC/+0x16C/+0x16E or the club +0x148 block +0x30), including after advancing time. They live elsewhere.
+  `clubdeep` (pointer BFS ranking three clubs) gives hundreds of unrelated hits; it needs more clubs with known labels.
 
 ### Affiliates (partly traced, not editable)
 - Link records hang off **club +0x118 -> array**. Each record (~0x30 bytes) holds two club pointers: for Jitex BK's
